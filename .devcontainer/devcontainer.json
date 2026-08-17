@@ -1,0 +1,18 @@
+{
+  "name": "powerpc-test",
+  "image": "mcr.microsoft.com/devcontainers/base:ubuntu",
+
+  "customizations": {
+    "codespaces": {
+      "repositories": {
+        "pappadf/powerpc-sail": {
+          "permissions": {
+            "contents": "write"
+          }
+        }
+      }
+    }
+  },
+
+  "postCreateCommand": "git submodule update --init --recursive"
+}
