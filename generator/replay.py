@@ -35,7 +35,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from generator.core import emit  # noqa: E402
 from generator.core.harness import Harness  # noqa: E402
 from generator.core.state import (  # noqa: E402
-    ELEMENTS, MEM_ELEMENT_RE, State, is_randomizable, parse_value, width_of,
+    ELEMENTS, MEM_ELEMENT_RE, State, derive_fpscr_summary, is_randomizable,
+    parse_value, width_of,
 )
 
 _GROUPS = {"gpr", "fpr", "cr", "sprg", "sr", "batu", "batl"}
@@ -75,6 +76,10 @@ def build_replay_state(vec: dict, rng: random.Random) -> State:
         # (spec/RUNNING.md §3.3); everything else is fair game.
         s.regs[name] = rng.getrandbits(width_of(name)) if is_randomizable(name) else 0
     s.regs.update(listed)
+    # Recompute the derived FPSCR summaries *after* the listed values are
+    # applied, so they agree with whatever the randomizer chose for the bits
+    # they summarize (spec/RUNNING.md).
+    derive_fpscr_summary(s.regs)
     for addr, data in mem:
         s.write_bytes(addr, data)
     return s

@@ -43,7 +43,7 @@ from generator.core.harness import (  # noqa: E402
 )
 from generator.core.readset import analyze  # noqa: E402
 from generator.core.state import (  # noqa: E402
-    WINDOW_BASE, State, fill_window, in_window,
+    WINDOW_BASE, State, derive_fpscr_summary, fill_window, in_window,
 )
 from generator import binfill  # noqa: E402
 from generator.encodings import table  # noqa: E402
@@ -208,6 +208,9 @@ def build_state(rng: random.Random, seed: int) -> State:
     # architectural system call (spec/FORMAT.md §12 item 6). Never generate it.
     if s.regs.get("gpr0") == 0x46000D1E:
         s.set("gpr0", 0)
+    # VX and FEX are derived, so a candidate state must not contradict the
+    # bits they summarize -- otherwise the vector pins an unreachable input.
+    derive_fpscr_summary(s.regs)
     return s
 
 
@@ -445,6 +448,10 @@ def generate(
         if a.inconclusive:
             stats["inconclusive-readset"] += 1
 
+        reads = (a.reads
+                 | READ_SET_FLOOR.get(inst.mnemonic, set())
+                 | source_registers(inst, field_values))
+
         # For an invalid form the word no longer decodes to this instruction,
         # and printing the operands it *would* have had claims something the
         # model does not do -- it sends the word to ILLEGAL. Spell it the way
@@ -457,17 +464,26 @@ def generate(
         else:
             asm = f".long 0x{word:08X}"
 
-        reads = (a.reads
-                 | READ_SET_FLOOR.get(inst.mnemonic, set())
-                 | source_registers(inst, field_values))
-
         # Outputs the architecture leaves undefined must not be asserted: the
         # model necessarily picks one legal answer, and a vector that pinned it
-        # would fail a correct emulator that picked another (the three output categories in spec/RUNNING.md
-        # category 3). Marked from the citation-backed map, not by guesswork.
-        undef = undefined_map.undefined_outputs(
-            inst.mnemonic, build_context(inst, field_values, initial, a.baseline)
-        )
+        # would fail a correct emulator that picked another (the three output
+        # categories in spec/RUNNING.md, category 3). Marked from the
+        # citation-backed map, not by guesswork.
+        #
+        # Query the map with the *actual* form, not just the base mnemonic.
+        # 38 entries are keyed on a suffixed spelling -- `clcs.`, `divwo.`,
+        # `fctiwz.` -- and asking only for `clcs` silently matched none of
+        # them, which is how `clcs.` shipped pinning CR0 as untouched when
+        # the ch.10 folio calls it "Affected: Undefined (if Rc=1)". The
+        # disassembly is the form the encoding actually selected.
+        ctx = build_context(inst, field_values, initial, a.baseline)
+        forms = {inst.mnemonic}
+        if asm:
+            forms.add(asm.split()[0])
+        undef = sorted({
+            e for form in forms
+            for e in undefined_map.undefined_outputs(form, ctx)
+        })
         # A memory location can only be undefined if the instruction actually
         # touched it. Some entries name `mem:<ea>` as their undefined output,
         # and `ea` is supplied from the registers when the step performed no

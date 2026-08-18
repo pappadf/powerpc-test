@@ -113,6 +113,11 @@ def build_vector(
     in_regs = {n for n in reads if not MEM_ELEMENT_RE.match(n)}
     in_regs |= {"cia", "msr"}
     in_regs.discard("nia")  # initial.nia is meaningless: step() does CIA = NIA
+    # VX and FEX are derived from other FPSCR bits, not stored, so they are
+    # never an *input*: a vector that pinned them could contradict the bits
+    # they summarize once a runner randomizes those. The dependency is carried
+    # by the summarized bits, which probing lists in their own right.
+    in_regs -= {"fpscr.vx", "fpscr.fex"}
     initial_json = _nest(in_regs, lambda n: initial.regs.get(n, 0))
 
     # Input memory: exactly what the step read (exact, from the harness hooks),

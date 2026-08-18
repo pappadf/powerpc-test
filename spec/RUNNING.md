@@ -113,8 +113,36 @@ called out because it is the most likely place for a generator read-set bug to
 manifest, and a runner that randomizes FPSCR aggressively is the most likely
 place for such a bug to be caught. Runners SHOULD randomize FPSCR fields.
 
-`fpscr.fex` and `fpscr.fx` are summary bits that instructions recompute; they
-are randomizable like any other unlisted field.
+### 3.2.1 `fpscr.vx` and `fpscr.fex` are DERIVED — normative
+
+`fpscr.vx` and `fpscr.fex` are **not stored state**. MPC601UM Table 2-1 says of
+each that it "is the logical OR" of other FPSCR bits, that `mtfsf`, `mtfsfi`,
+`mtfsb0` and `mtfsb1` "cannot set or clear" it explicitly, and that "this is
+not a sticky bit".
+
+Therefore:
+
+- A vector **MUST NOT** list `fpscr.vx` or `fpscr.fex` in `initial`.
+- A runner **MUST NOT** randomize them, and **MUST NOT** apply the §3.3
+  mandated-default rule to them either. Instead, after establishing all other
+  FPSCR bits, a runner **MUST** compute:
+
+  ```
+  VX  = VXSNAN | VXISI | VXIDI | VXZDZ | VXIMZ | VXVC | VXCVI
+  FEX = (VX & VE) | (OX & OE) | (UX & UE) | (ZX & ZE) | (XX & XE)
+  ```
+
+  (VXSOFT and VXSQRT are unimplemented on the 601 and have no element names.)
+
+Randomizing them independently produces an initial state no 601 can be in —
+`VX = 0` while `VXSNAN = 1` — and any implementation that derives them, as the
+manual describes, then fails on the randomizer's choice rather than on its own
+behavior. This was reported by an external 601 core against `mtfsb0`/`mtfsb1`
+and would have affected every FPSCR-touching instruction.
+
+`fpscr.fx` is different: it is genuinely sticky and stored, set by an
+instruction that causes an exception bit to transition 0 → 1. It remains
+randomizable like any other unlisted field.
 
 ### 3.3 Core family — excluded, with mandated defaults
 

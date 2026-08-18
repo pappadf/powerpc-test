@@ -29,7 +29,8 @@ import random
 from dataclasses import dataclass
 
 from .harness import FootprintOverflow, Harness, StepResult
-from .state import ELEMENTS, State, is_randomizable, width_of
+from .state import (ELEMENTS, State, derive_fpscr_summary, is_randomizable,
+                    width_of)
 
 # How many perturbations per probe decision. More trials cost linear time and
 # reduce the chance that a real dependency happens to be invisible for the
@@ -204,6 +205,11 @@ def _perturbed(base: State, names, rng: random.Random, trial: int = 0) -> State:
     s = base.copy()
     for name in names:
         s.regs[name] = _random_value(rng, name, trial)
+    # `SET` is a raw write with no architectural masking (HARNESS.md), so
+    # perturbing an invalid-operation bit leaves VX/FEX stale unless they are
+    # recomputed here. A dependency on VX then shows up, correctly, as a
+    # dependency on the bits VX summarizes.
+    derive_fpscr_summary(s.regs)
     return s
 
 
@@ -453,7 +459,9 @@ def _couple_fpscr(reads: set[str], writes: set[str]) -> set[str]:
     principled over-approximation: a handful of extra listed inputs on FP
     vectors in exchange for a claim that holds for every FPSCR value.
     """
-    if not any(w.startswith("fpscr.") for w in writes):
+    touches_fpscr = (any(w.startswith("fpscr.") for w in writes)
+                     or any(r.startswith("fpscr.") for r in reads))
+    if not touches_fpscr:
         return reads
     return reads | {n for n in ELEMENTS if n.startswith("fpscr.")}
 

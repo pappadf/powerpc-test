@@ -111,6 +111,32 @@ void ppc_envelope_build(ppc_state *st, const ppc_vector *v,
         ppc_state_set(st, PPC_E_NIA, ppc_state_get(st, PPC_E_CIA));
     }
 
+    /* 4b. recompute the DERIVED FPSCR summaries (RUNNING.md 3.2.1).
+     *
+     * VX and FEX are not stored state: MPC601UM Table 2-1 calls each "the
+     * logical OR" of other FPSCR bits, says mtfsf/mtfsfi/mtfsb0/mtfsb1 cannot
+     * set or clear them, and that neither is sticky.  Randomizing them
+     * independently builds a state no 601 can be in -- VX = 0 with VXSNAN = 1
+     * -- and then fails any implementation that derives them, on the
+     * randomizer's choice rather than on its own behaviour.  So derive them
+     * here, after everything else is in place. */
+    {
+        int vx = ppc_state_get(st, PPC_E_FPSCR_VXSNAN)
+              || ppc_state_get(st, PPC_E_FPSCR_VXISI)
+              || ppc_state_get(st, PPC_E_FPSCR_VXIDI)
+              || ppc_state_get(st, PPC_E_FPSCR_VXZDZ)
+              || ppc_state_get(st, PPC_E_FPSCR_VXIMZ)
+              || ppc_state_get(st, PPC_E_FPSCR_VXVC)
+              || ppc_state_get(st, PPC_E_FPSCR_VXCVI);
+        int fex = (vx && ppc_state_get(st, PPC_E_FPSCR_VE))
+               || (ppc_state_get(st, PPC_E_FPSCR_OX) && ppc_state_get(st, PPC_E_FPSCR_OE))
+               || (ppc_state_get(st, PPC_E_FPSCR_UX) && ppc_state_get(st, PPC_E_FPSCR_UE))
+               || (ppc_state_get(st, PPC_E_FPSCR_ZX) && ppc_state_get(st, PPC_E_FPSCR_ZE))
+               || (ppc_state_get(st, PPC_E_FPSCR_XX) && ppc_state_get(st, PPC_E_FPSCR_XE));
+        ppc_state_set(st, PPC_E_FPSCR_VX, (uint64_t)(vx != 0));
+        ppc_state_set(st, PPC_E_FPSCR_FEX, (uint64_t)(fex != 0));
+    }
+
     /* 5. initial memory. */
     for (i = 0; i < v->init_mem.n; i++) {
         ppc_mem_write(&st->mem, v->init_mem.r[i].addr, v->init_mem.r[i].bytes,

@@ -93,7 +93,7 @@ harness:
 
 # Fail if the submodule is dirty or ahead of the recorded pointer (§4.6, §10.4).
 check-pin:
-	@test -z "$$(git -C $(SUBMODULE) --porcelain)" || \
+	@test -z "$$(git -C $(SUBMODULE) status --porcelain)" || \
 		{ echo "ERROR: submodule $(SUBMODULE) has uncommitted changes"; exit 1; }
 	@test "$$(git -C $(SUBMODULE) rev-parse HEAD)" = \
 	      "$$(git ls-tree HEAD $(SUBMODULE) | awk '{print $$3}')" || \

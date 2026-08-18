@@ -94,6 +94,17 @@ def mem_element(addr: int, width_bytes: int) -> str:
 _NON_RANDOMIZABLE_EXACT = {
     "msr", "sdr1", "ear", "hid0", "hid1", "iabr", "dabr", "pir",
     "dec", "rtcu", "rtcl", "cia", "nia", "reservation",
+    # FPSCR's two summary bits are *derived*, not stored: VX is the OR of the
+    # invalid-operation bits and FEX the OR of the enabled exceptions, and
+    # MPC601UM Table 2-1 says of both "this is not a sticky bit" and that
+    # mtfsf/mtfsfi/mtfsb0/mtfsb1 "cannot set or clear" them explicitly.
+    # Randomizing them independently of the bits they derive from builds an
+    # initial state no 601 can be in -- VX = 0 while VXSNAN = 1 -- and any
+    # implementation that recomputes them, as the manual describes, then fails
+    # on the randomizer's choice rather than on its own behaviour. Reported
+    # against `mtfsb0`/`mtfsb1` by an external 601 core, and it would have hit
+    # every FPSCR-touching instruction as the tier grew.
+    "fpscr.vx", "fpscr.fex",
 }
 
 
@@ -149,6 +160,38 @@ def fill_window(
     """
     rng = random.Random(seed ^ 0x1D0F7A11)
     state.write_bytes(base, bytes(rng.getrandbits(8) for _ in range(size)))
+
+
+# The invalid-operation bits VX summarizes: MPC601UM manual bits 7-12 and
+# 21-23 (`fpscr_invalid_bits = 0x01F80100` in model/ppc_insts_fp.sail). VXSOFT
+# and VXSQRT are unimplemented on the 601 and so are not named elements.
+_VX_INPUTS = ("vxsnan", "vxisi", "vxidi", "vxzdz", "vximz", "vxvc", "vxcvi")
+
+# The (exception, enable) pairs FEX summarizes.
+_FEX_PAIRS = (("ox", "oe"), ("ux", "ue"), ("zx", "ze"), ("xx", "xe"))
+
+
+def derive_fpscr_summary(regs: dict[str, int]) -> None:
+    """Recompute FPSCR's VX and FEX from the bits they summarize, in place.
+
+    They are **derived, not stored**: MPC601UM Table 2-1 says of both "this is
+    not a sticky bit", and that `mtfsf`/`mtfsfi`/`mtfsb0`/`mtfsb1` "cannot set
+    or clear" them explicitly. The model recomputes them on every FPSCR write
+    (`fpscr_update_summary`).
+
+    A runner that randomizes unlisted FPSCR fields must therefore recompute
+    these rather than pick them, or it builds a state no 601 can be in -- VX = 0
+    with VXSNAN = 1 -- and then fails any implementation that derives them, on
+    the randomizer's choice rather than on the implementation's behaviour. An
+    external 601 core hit exactly that on `mtfsb0`/`mtfsb1`.
+    """
+    vx = any(regs.get(f"fpscr.{n}", 0) for n in _VX_INPUTS)
+    regs["fpscr.vx"] = int(vx)
+    regs["fpscr.fex"] = int(
+        (vx and regs.get("fpscr.ve", 0))
+        or any(regs.get(f"fpscr.{x}", 0) and regs.get(f"fpscr.{e}", 0)
+               for x, e in _FEX_PAIRS)
+    )
 
 
 @dataclass
