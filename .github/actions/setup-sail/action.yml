@@ -1,0 +1,83 @@
+name: Set up Sail
+description: >-
+  Install the Sail binary release (no opam, no OCaml build) plus the C
+  libraries the powerpc-sail emulator links against, and put `sail` and its
+  bundled `z3` on PATH.
+
+# Why the binary release rather than opam: building Sail from source needs a
+# full OCaml/opam toolchain and takes tens of minutes; the upstream binary
+# release is a 39 MB tarball that unpacks to `sail/bin/{sail,z3}` and works
+# as-is on ubuntu-latest.  `sail --dir` resolves relative to the binary
+# (`bin/../share/sail`), so the tree is relocatable and cacheable verbatim.
+#
+# NOTE: `sail` shells out to `z3` even for `--version`.  The bundled z3 sits
+# next to it in the same `bin/`, so adding that one directory to PATH is
+# necessary AND sufficient.  Adding only the `sail` binary fails with
+# "SMT solver returned unexpected status 127".
+
+inputs:
+  sail-version:
+    description: Sail binary release version (tag is "<version>-binary")
+    required: false
+    default: "0.20.2"
+
+runs:
+  using: composite
+  steps:
+    - name: Check the platform has a Sail binary release
+      shell: bash
+      run: |
+        set -euo pipefail
+        if [ "${RUNNER_OS}" != "Linux" ] || [ "${RUNNER_ARCH}" != "X64" ]; then
+          echo "::error::setup-sail only supports Linux/X64 (upstream publishes sail-Linux-x86_64.tar.gz)." >&2
+          echo "Runner is ${RUNNER_OS}/${RUNNER_ARCH}." >&2
+          exit 1
+        fi
+
+    - name: Install C build dependencies (gmp, zlib)
+      shell: bash
+      run: |
+        set -euo pipefail
+        sudo apt-get update -qq
+        sudo apt-get install -y -qq --no-install-recommends libgmp-dev zlib1g-dev
+
+    - name: Restore cached Sail toolchain
+      id: sail-cache
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.sail-toolchain
+        key: sail-${{ runner.os }}-${{ runner.arch }}-${{ inputs.sail-version }}
+
+    - name: Download Sail ${{ inputs.sail-version }} binary release
+      if: steps.sail-cache.outputs.cache-hit != 'true'
+      shell: bash
+      env:
+        SAIL_VERSION: ${{ inputs.sail-version }}
+      run: |
+        set -euo pipefail
+        url="https://github.com/rems-project/sail/releases/download/${SAIL_VERSION}-binary/sail-Linux-x86_64.tar.gz"
+        mkdir -p "$HOME/.sail-toolchain"
+        curl -fsSL --retry 3 --retry-delay 5 "$url" | tar xz -C "$HOME/.sail-toolchain"
+        test -x "$HOME/.sail-toolchain/sail/bin/sail" || {
+          echo "::error::sail binary missing after unpack — release layout changed?" >&2
+          find "$HOME/.sail-toolchain" -maxdepth 3 -type d >&2
+          exit 1
+        }
+
+    - name: Put sail and its bundled z3 on PATH
+      shell: bash
+      run: echo "$HOME/.sail-toolchain/sail/bin" >> "$GITHUB_PATH"
+
+    - name: Verify the toolchain
+      shell: bash
+      env:
+        SAIL_VERSION: ${{ inputs.sail-version }}
+      run: |
+        set -euo pipefail
+        sail --version
+        echo "sail --dir: $(sail --dir)"
+        test -d "$(sail --dir)/lib" || { echo "::error::sail library directory missing" >&2; exit 1; }
+        sail --version | grep -q "Sail ${SAIL_VERSION}" || {
+          echo "::error::sail reports a different version than the requested ${SAIL_VERSION}" >&2
+          exit 1
+        }

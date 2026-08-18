@@ -1,0 +1,70 @@
+{
+  "format": "1.0",
+  "provenance": {
+    "generator": {
+      "repo": "powerpc-test",
+      "commit": "3363c2dea6902e7deeec6bdfaf569348e0fd7e44",
+      "version": "hand-0"
+    },
+    "model": {
+      "repo": "powerpc-sail",
+      "commit": "676ef93417949b8220924866d803f5f2c3d6390a"
+    },
+    "seed": "0x0000000000000000",
+    "generated": "2026-08-17T00:00:00Z",
+    "mem_window": {
+      "base": "0x00100000",
+      "size": "0x00010000"
+    },
+    "tier": "smoke",
+    "normative": true,
+    "instruction": "add",
+    "count": 1
+  },
+  "vectors": [
+    {
+      "name": "add. 0000",
+      "opcode": "0x7CA32215",
+      "asm": "add. r5,r3,r4",
+      "initial": {
+        "cia": "0x00100000",
+        "msr": "0x00001000",
+        "gpr": {
+          "3": "0x00000005",
+          "4": "0x00000007"
+        },
+        "mem": [
+          {
+            "addr": "0x00100100",
+            "bytes": "AABBCCDD"
+          },
+          {
+            "addr": "0x00100102",
+            "bytes": "EEFF"
+          }
+        ]
+      },
+      "final": {
+        "nia": "0x00100004",
+        "gpr": {
+          "5": "0x0000000C"
+        }
+      },
+      "reads": [
+        "cia",
+        "gpr3",
+        "gpr4"
+      ],
+      "writes": [
+        "nia",
+        "gpr5"
+      ],
+      "undefined": [],
+      "accesses": [],
+      "exception": null,
+      "flags": {
+        "timing": false
+      }
+    }
+  ]
+}

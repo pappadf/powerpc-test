@@ -1,0 +1,190 @@
+"""Canonical 601 architected state: element vocabulary and encoding.
+
+The element names and widths here are the closed vocabulary defined in
+docs/DECISIONS.md §3.2/§3.3. The harness, the reference runner, the spec, and
+this generator all speak it; nothing may add a name without changing that
+document first.
+
+Verified against powerpc-sail commit 676ef93 (model/ppc_regs.sail,
+model/cores/p601/p601_regs.sail, model/ppc_mem.sail).
+"""
+
+from __future__ import annotations
+
+import random
+import re
+from dataclasses import dataclass, field
+
+# --- Element table ----------------------------------------------------------
+
+# FPSCR named fields -> width. Sail (dec) bit positions are in DECISIONS.md
+# §3.3; only the widths matter here, since the harness does the bit packing.
+# `fpcc` is deliberately absent: it is fprf[3:0], and listing both would let a
+# vector pin the same bits twice with contradictory values.
+FPSCR_FIELDS = {
+    "fx": 1, "fex": 1, "vx": 1, "ox": 1, "ux": 1, "zx": 1, "xx": 1,
+    "vxsnan": 1, "vxisi": 1, "vxidi": 1, "vxzdz": 1, "vximz": 1, "vxvc": 1,
+    "fr": 1, "fi": 1, "fprf": 5, "vxcvi": 1,
+    "ve": 1, "oe": 1, "ue": 1, "ze": 1, "xe": 1, "rn": 2,
+}
+
+XER_FIELDS = {"so": 1, "ov": 1, "ca": 1, "cmpb": 8, "bc": 7}
+
+
+def _build_elements() -> dict[str, int]:
+    """Map every flat element name to its width in bits."""
+    e: dict[str, int] = {}
+    for n in range(32):
+        e[f"gpr{n}"] = 32
+        e[f"fpr{n}"] = 64
+    for n in range(8):
+        e[f"cr{n}"] = 4
+    for n in range(4):
+        e[f"sprg{n}"] = 32
+        e[f"batu{n}"] = 32
+        e[f"batl{n}"] = 32
+    for n in range(16):
+        e[f"sr{n}"] = 32
+    for name, w in XER_FIELDS.items():
+        e[f"xer.{name}"] = w
+    for name, w in FPSCR_FIELDS.items():
+        e[f"fpscr.{name}"] = w
+    for name in (
+        "cia", "nia", "lr", "ctr", "msr", "srr0", "srr1", "dar", "dsisr",
+        "dec", "rtcu", "rtcl", "sdr1", "ear",
+        "mq", "hid0", "hid1", "iabr", "dabr", "pir",
+    ):
+        e[name] = 32
+    # The reservation is a bare valid flag. The 601 has no architecturally
+    # observable reserved address from a single processor -- ppc_mem.sail is
+    # explicit that stwcx. succeeds on the flag alone -- so v1 carries no
+    # address. See DECISIONS.md §1.
+    e["reservation"] = 1
+    return e
+
+
+ELEMENTS: dict[str, int] = _build_elements()
+
+MEM_ELEMENT_RE = re.compile(r"^mem:0x([0-9A-Fa-f]+)\+(\d+)$")
+
+
+def is_element(name: str) -> bool:
+    return name in ELEMENTS or MEM_ELEMENT_RE.match(name) is not None
+
+
+def width_of(name: str) -> int:
+    """Width in bits of a flat element name, memory ranges included."""
+    if name in ELEMENTS:
+        return ELEMENTS[name]
+    m = MEM_ELEMENT_RE.match(name)
+    if m:
+        return int(m.group(2)) * 8
+    raise KeyError(f"unknown state element: {name!r}")
+
+
+def mem_element(addr: int, width_bytes: int) -> str:
+    return f"mem:0x{addr:08X}+{width_bytes}"
+
+
+# Elements a runner may randomize (the randomization envelope in spec/RUNNING.md). Everything else is held at
+# vector-specified or safe defaults: MSR is always fully specified; the MMU
+# and debug registers have side effects on translation and breakpointing;
+# RTC/DEC move on their own on real hardware; PIR and EAR are not meaningfully
+# randomizable across implementations.
+_NON_RANDOMIZABLE_EXACT = {
+    "msr", "sdr1", "ear", "hid0", "hid1", "iabr", "dabr", "pir",
+    "dec", "rtcu", "rtcl", "cia", "nia", "reservation",
+}
+
+
+def is_randomizable(name: str) -> bool:
+    """Whether an unlisted element may be randomized for CORE-family vectors.
+
+    The mmu/ family overrides this: there the translation state is listed
+    input and is never randomizable (the mmu/ family design in spec/FORMAT.md), which is why RUNNING.md
+    defines the envelope per family rather than globally.
+    """
+    if name in _NON_RANDOMIZABLE_EXACT:
+        return False
+    if name.startswith(("sr", "batu", "batl")) and not name.startswith("srr"):
+        return False
+    return name in ELEMENTS
+
+
+def format_value(name: str, value: int) -> str:
+    """Hex string, 0x-prefixed and zero-padded to the element's full width."""
+    bits = width_of(name)
+    digits = max(1, (bits + 3) // 4)
+    mask = (1 << bits) - 1
+    return f"0x{value & mask:0{digits}X}"
+
+
+def parse_value(text: str) -> int:
+    return int(text.replace("_", ""), 16)
+
+
+# Decision D7 (docs/DECISIONS.md §5): the test memory window.
+WINDOW_BASE = 0x0010_0000
+WINDOW_SIZE = 0x0001_0000
+RESERVED_END = 0x0000_2FFF  # exception vectors; never a data target
+
+
+def in_window(addr: int, width: int = 1) -> bool:
+    return WINDOW_BASE <= addr and addr + width <= WINDOW_BASE + WINDOW_SIZE
+
+
+def fill_window(
+    state: "State", seed: int, base: int = WINDOW_BASE, size: int = WINDOW_SIZE
+) -> None:
+    """Fill the test memory window with pseudo-random bytes.
+
+    Not cosmetic. A load from zero-filled memory produces the same result no
+    matter where it reads, so read-set probing cannot see that the instruction
+    depends on its base register: perturbing the address changes nothing
+    observable, the dependency is missed, and the emitted vector omits an
+    input it genuinely reads. Filling the window makes every distinct address
+    produce a distinct value, which is what makes the dependency visible.
+
+    Deterministic in `seed`, so a vector's inputs are reproducible.
+    """
+    rng = random.Random(seed ^ 0x1D0F7A11)
+    state.write_bytes(base, bytes(rng.getrandbits(8) for _ in range(size)))
+
+
+@dataclass
+class State:
+    """A (possibly sparse) machine state: element values plus memory bytes."""
+
+    regs: dict[str, int] = field(default_factory=dict)
+    mem: dict[int, int] = field(default_factory=dict)  # address -> byte
+
+    def copy(self) -> "State":
+        return State(dict(self.regs), dict(self.mem))
+
+    def set(self, name: str, value: int) -> None:
+        if not is_element(name):
+            raise KeyError(f"unknown state element: {name!r}")
+        self.regs[name] = value & ((1 << width_of(name)) - 1)
+
+    def write_bytes(self, addr: int, data: bytes) -> None:
+        for i, b in enumerate(data):
+            self.mem[addr + i] = b
+
+    def read_bytes(self, addr: int, n: int) -> bytes:
+        return bytes(self.mem.get(addr + i, 0) for i in range(n))
+
+    def diff(self, other: "State") -> list[str]:
+        """Flat element names whose value differs between self and other.
+
+        Memory differences are reported byte-granular as mem:0xADDR+1; the
+        caller coalesces if it wants ranges.
+        """
+        changed = [
+            name
+            for name in set(self.regs) | set(other.regs)
+            if self.regs.get(name, 0) != other.regs.get(name, 0)
+        ]
+        for addr in set(self.mem) | set(other.mem):
+            if self.mem.get(addr, 0) != other.mem.get(addr, 0):
+                changed.append(mem_element(addr, 1))
+        return sorted(changed)

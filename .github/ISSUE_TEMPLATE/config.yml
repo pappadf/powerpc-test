@@ -1,0 +1,17 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Model bug with no vector consequences
+    url: https://github.com/pappadf/powerpc-sail/issues
+    about: >-
+      The model is fixed upstream, never patched here (the no-Sail-code-here rule in CONTRIBUTING.md). If you found
+      it by reading the model rather than through a vector, file it there.
+  - name: How do I run these vectors against my emulator?
+    url: https://github.com/pappadf/powerpc-test/blob/main/INTEGRATING.md
+    about: >-
+      Download a tier, adapt the reference runner, interpret failures — and why
+      you should turn randomization of unlisted state on.
+  - name: Proposing a change to the vector format
+    url: https://github.com/pappadf/powerpc-test/blob/main/CONTRIBUTING.md
+    about: >-
+      The highest-stakes change in the project. Open a discussion issue first
+      with the change's class and its impact on existing loaders — see §6.

@@ -1,0 +1,3 @@
+[submodule "powerpc-sail"]
+	path = powerpc-sail
+	url = https://github.com/pappadf/powerpc-sail.git

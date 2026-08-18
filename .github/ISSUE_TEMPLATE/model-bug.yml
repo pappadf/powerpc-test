@@ -1,0 +1,99 @@
+name: Suspected model bug
+description: The powerpc-sail model looks wrong (found via vectors, cross-check, or reading)
+title: "[model] <instruction or area>: <one-line summary>"
+labels: ["model-bug", "upstream"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use this when you believe **the model itself** is wrong — not the
+        vector's encoding of it, and not your emulator.
+
+        **The fix lands upstream.** powerpc-test contains no Sail code and no
+        patches to the model (the no-Sail-code-here rule in CONTRIBUTING.md): a model bug is fixed in
+        [pappadf/powerpc-sail](https://github.com/pappadf/powerpc-sail) and
+        arrives here as a submodule bump plus a regenerated tier. An issue here
+        is still the right place to start if you found it through the vectors —
+        it tracks the vector impact and the correction release. If you found it
+        by reading the model and it has no vector consequences, file it
+        upstream directly.
+
+  - type: input
+    id: instruction
+    attributes:
+      label: Instruction or area
+      description: Mnemonic, or the model area (exceptions, MMU, softfloat, SPRs…)
+      placeholder: "fmadds / softfloat rounding"
+    validations:
+      required: true
+
+  - type: input
+    id: model-commit
+    attributes:
+      label: Model commit
+      description: >-
+        The powerpc-sail commit you observed this on — from a vector file's
+        `provenance.model.commit`, or `git -C powerpc-sail rev-parse HEAD`.
+    validations:
+      required: true
+
+  - type: textarea
+    id: behaviour
+    attributes:
+      label: What the model does, and what it should do
+      description: >-
+        Be concrete: input state, instruction, the model's output, and the
+        output you believe is correct.
+      placeholder: |
+        input:    fr1 = 0x3FF0000000000000, fr2 = 0x0008000000000000 (denormal), FPSCR[RN] = 01
+        model:    fr0 = …, FPSCR.ux = 0
+        expected: fr0 = …, FPSCR.ux = 1
+    validations:
+      required: true
+
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Evidence
+      description: >-
+        What makes you think the model is wrong? Quote the MPC601 User's Manual
+        section/table if you have it (the model cites the manual throughout, so
+        a citation usually lands on the exact line to fix), or describe the
+        hardware/independent-implementation observation.
+    validations:
+      required: true
+
+  - type: dropdown
+    id: source
+    attributes:
+      label: How was this found?
+      options:
+        - Real 601 hardware disagrees
+        - A vector disagreement traced back to the model
+        - The advisory cross-check against an independent implementation
+        - Reading the model source or the manual
+        - Other
+    validations:
+      required: true
+
+  - type: textarea
+    id: repro
+    attributes:
+      label: Minimal reproduction
+      description: >-
+        If you can drive the model: the harness command stream (`RESET` /
+        `SET` / `MEM` / `OPCODE` / `STEP`, see docs/DECISIONS.md §4) or the
+        assembly program that shows it.
+      render: shell
+
+  - type: checkboxes
+    id: scope
+    attributes:
+      label: Known-divergence check
+      description: >-
+        Some divergences are already known and documented (the divergence list in spec/FORMAT.md) — please
+        confirm this is not one of them.
+      options:
+        - label: This is **not** an invalid instruction form (the model traps; the manual says boundedly undefined — that is a known, documented divergence routed to `model-choice/`)
+        - label: This is **not** about undefined SPR bits in SDR1/HID0/PIR (known divergence)
+        - label: This is **not** about the missing TLB (the model walks the page table on every access; agreement with hardware holds only from a cold TLB)

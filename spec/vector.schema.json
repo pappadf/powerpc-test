@@ -1,0 +1,343 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/pappadf/powerpc-test/spec/vector.schema.json",
+  "title": "powerpc-test vector file, format 1.0",
+  "description": "Schema for one per-instruction vector file, normative alongside spec/FORMAT.md. This schema is a PUBLISHING gate: it is deliberately strict (uppercase hex, exact widths, additionalProperties false wherever the vocabulary is closed) so that a generator typo fails validation instead of being silently dropped. Runtime readers are held to a more tolerant contract -- see FORMAT.md section 2 and section 10. Constraints that JSON Schema cannot express (count == vectors.length, exception/final consistency, opcode bytes absent from initial.mem, window confinement, undefined/final disjointness) are checked by spec/validate.py.",
+
+  "type": "object",
+  "required": ["format", "provenance", "vectors"],
+  "additionalProperties": false,
+  "properties": {
+    "format": {
+      "description": "MAJOR.MINOR format version. This schema describes major version 1.",
+      "type": "string",
+      "pattern": "^1\\.[0-9]+$"
+    },
+    "provenance": { "$ref": "#/$defs/provenance" },
+    "vectors": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/vector" }
+    }
+  },
+
+  "$defs": {
+
+    "hex": {
+      "description": "Hex string of unconstrained width (provenance seed only).",
+      "type": "string",
+      "pattern": "^0x[0-9A-F]+$"
+    },
+    "hex32": {
+      "description": "32-bit value, 8 upper-case hex digits.",
+      "type": "string",
+      "pattern": "^0x[0-9A-F]{8}$"
+    },
+    "hex64": {
+      "description": "64-bit value, 16 upper-case hex digits.",
+      "type": "string",
+      "pattern": "^0x[0-9A-F]{16}$"
+    },
+    "hex1bit": {
+      "description": "1-bit field: 1 digit, 0 or 1.",
+      "type": "string",
+      "pattern": "^0x[01]$"
+    },
+    "hex2bit": {
+      "description": "2-bit field: 1 digit, 0..3.",
+      "type": "string",
+      "pattern": "^0x[0-3]$"
+    },
+    "hex4bit": {
+      "description": "4-bit field (CR field): 1 digit.",
+      "type": "string",
+      "pattern": "^0x[0-9A-F]$"
+    },
+    "hex5bit": {
+      "description": "5-bit field (fpscr.fprf): 2 digits, 0x00..0x1F.",
+      "type": "string",
+      "pattern": "^0x[01][0-9A-F]$"
+    },
+    "hex7bit": {
+      "description": "7-bit field (xer.bc): 2 digits, 0x00..0x7F.",
+      "type": "string",
+      "pattern": "^0x[0-7][0-9A-F]$"
+    },
+    "hex8bit": {
+      "description": "8-bit field (xer.cmpb): 2 digits.",
+      "type": "string",
+      "pattern": "^0x[0-9A-F]{2}$"
+    },
+    "membytes": {
+      "description": "Bare run of upper-case hex digit pairs, one pair per byte, ascending address order. No 0x prefix.",
+      "type": "string",
+      "pattern": "^([0-9A-F]{2})+$"
+    },
+
+    "flatname": {
+      "description": "Flat state-element name from FORMAT.md section 3.1. Closed vocabulary.",
+      "type": "string",
+      "pattern": "^(gpr(0|[1-9]|[12][0-9]|3[01])|fpr(0|[1-9]|[12][0-9]|3[01])|cr[0-7]|xer\\.(so|ov|ca|cmpb|bc)|fpscr\\.(fx|fex|vx|ox|ux|zx|xx|vxsnan|vxisi|vxidi|vxzdz|vximz|vxvc|fr|fi|fprf|vxcvi|ve|oe|ue|ze|xe|rn)|cia|nia|lr|ctr|msr|srr0|srr1|dar|dsisr|sprg[0-3]|dec|rtcu|rtcl|sdr1|ear|sr(0|[1-9]|1[0-5])|batu[0-3]|batl[0-3]|mq|hid0|hid1|iabr|dabr|pir|reservation|mem:0x[0-9A-F]{8}\\+[1-9][0-9]*)$"
+    },
+    "flatnamelist": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": { "$ref": "#/$defs/flatname" }
+    },
+
+    "provenance": {
+      "type": "object",
+      "required": [
+        "generator", "model", "seed", "generated",
+        "mem_window", "tier", "normative", "instruction", "count"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "generator": {
+          "type": "object",
+          "required": ["repo", "commit", "version"],
+          "additionalProperties": false,
+          "properties": {
+            "repo": { "const": "powerpc-test" },
+            "commit": { "type": "string", "pattern": "^[0-9a-f]{40}$" },
+            "version": { "type": "string", "minLength": 1 }
+          }
+        },
+        "model": {
+          "type": "object",
+          "required": ["repo", "commit"],
+          "additionalProperties": false,
+          "properties": {
+            "repo": { "const": "powerpc-sail" },
+            "commit": { "type": "string", "pattern": "^[0-9a-f]{40}$" }
+          }
+        },
+        "seed": { "$ref": "#/$defs/hex" },
+        "generated": { "type": "string", "format": "date-time" },
+        "mem_window": {
+          "type": "object",
+          "required": ["base", "size"],
+          "additionalProperties": false,
+          "properties": {
+            "base": { "$ref": "#/$defs/hex32" },
+            "size": { "$ref": "#/$defs/hex32" }
+          }
+        },
+        "tier": { "enum": ["smoke", "full", "mmu", "model-choice", "soak"] },
+        "normative": {
+          "description": "false for the model-choice tier (decision D6), true otherwise. A conforming runner MUST NOT treat a non-normative result as conformance pass/fail.",
+          "type": "boolean"
+        },
+        "instruction": {
+          "description": "Unescaped base mnemonic, e.g. \"addic.\" for the file addic_dot.json.gz.",
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9]*\\.?$"
+        },
+        "count": { "type": "integer", "minimum": 0 }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "tier": { "const": "model-choice" } }, "required": ["tier"] },
+          "then": { "properties": { "normative": { "const": false } } },
+          "else": { "properties": { "normative": { "const": true } } }
+        }
+      ]
+    },
+
+    "state": {
+      "description": "Sparse architected state. Closed vocabulary: DECISIONS.md section 3.1 / FORMAT.md section 3.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "cia":  { "$ref": "#/$defs/hex32" },
+        "nia":  { "$ref": "#/$defs/hex32" },
+        "gpr": {
+          "type": "object",
+          "additionalProperties": false,
+          "patternProperties": {
+            "^(0|[1-9]|[12][0-9]|3[01])$": { "$ref": "#/$defs/hex32" }
+          }
+        },
+        "fpr": {
+          "type": "object",
+          "additionalProperties": false,
+          "patternProperties": {
+            "^(0|[1-9]|[12][0-9]|3[01])$": { "$ref": "#/$defs/hex64" }
+          }
+        },
+        "cr": {
+          "description": "Condition register by field. Within a field: bit 3 = LT, 2 = GT, 1 = EQ, 0 = SO.",
+          "type": "object",
+          "additionalProperties": false,
+          "patternProperties": {
+            "^[0-7]$": { "$ref": "#/$defs/hex4bit" }
+          }
+        },
+        "xer": {
+          "description": "XER by named field (Xer bitfield, ppc_regs.sail). Reserved bits are not nameable.",
+          "type": "object",
+          "additionalProperties": false,
+          "minProperties": 1,
+          "properties": {
+            "so":   { "$ref": "#/$defs/hex1bit" },
+            "ov":   { "$ref": "#/$defs/hex1bit" },
+            "ca":   { "$ref": "#/$defs/hex1bit" },
+            "cmpb": { "$ref": "#/$defs/hex8bit" },
+            "bc":   { "$ref": "#/$defs/hex7bit" }
+          }
+        },
+        "fpscr": {
+          "description": "FPSCR by named field (Fpscr bitfield, ppc_regs.sail). fpcc is NOT a name: it is fprf[3:0]. Sail bits 10, 9, 2 are unimplemented on the 601 and have no name.",
+          "type": "object",
+          "additionalProperties": false,
+          "minProperties": 1,
+          "properties": {
+            "fx":     { "$ref": "#/$defs/hex1bit" },
+            "fex":    { "$ref": "#/$defs/hex1bit" },
+            "vx":     { "$ref": "#/$defs/hex1bit" },
+            "ox":     { "$ref": "#/$defs/hex1bit" },
+            "ux":     { "$ref": "#/$defs/hex1bit" },
+            "zx":     { "$ref": "#/$defs/hex1bit" },
+            "xx":     { "$ref": "#/$defs/hex1bit" },
+            "vxsnan": { "$ref": "#/$defs/hex1bit" },
+            "vxisi":  { "$ref": "#/$defs/hex1bit" },
+            "vxidi":  { "$ref": "#/$defs/hex1bit" },
+            "vxzdz":  { "$ref": "#/$defs/hex1bit" },
+            "vximz":  { "$ref": "#/$defs/hex1bit" },
+            "vxvc":   { "$ref": "#/$defs/hex1bit" },
+            "fr":     { "$ref": "#/$defs/hex1bit" },
+            "fi":     { "$ref": "#/$defs/hex1bit" },
+            "fprf":   { "$ref": "#/$defs/hex5bit" },
+            "vxcvi":  { "$ref": "#/$defs/hex1bit" },
+            "ve":     { "$ref": "#/$defs/hex1bit" },
+            "oe":     { "$ref": "#/$defs/hex1bit" },
+            "ue":     { "$ref": "#/$defs/hex1bit" },
+            "ze":     { "$ref": "#/$defs/hex1bit" },
+            "xe":     { "$ref": "#/$defs/hex1bit" },
+            "rn":     { "$ref": "#/$defs/hex2bit" }
+          }
+        },
+        "lr":    { "$ref": "#/$defs/hex32" },
+        "ctr":   { "$ref": "#/$defs/hex32" },
+        "msr":   { "$ref": "#/$defs/hex32" },
+        "srr0":  { "$ref": "#/$defs/hex32" },
+        "srr1":  { "$ref": "#/$defs/hex32" },
+        "dar":   { "$ref": "#/$defs/hex32" },
+        "dsisr": { "$ref": "#/$defs/hex32" },
+        "sprg": {
+          "type": "object",
+          "additionalProperties": false,
+          "patternProperties": { "^[0-3]$": { "$ref": "#/$defs/hex32" } }
+        },
+        "dec":  { "$ref": "#/$defs/hex32" },
+        "rtcu": { "$ref": "#/$defs/hex32" },
+        "rtcl": { "$ref": "#/$defs/hex32" },
+        "sdr1": { "$ref": "#/$defs/hex32" },
+        "ear":  { "$ref": "#/$defs/hex32" },
+        "sr": {
+          "type": "object",
+          "additionalProperties": false,
+          "patternProperties": { "^(0|[1-9]|1[0-5])$": { "$ref": "#/$defs/hex32" } }
+        },
+        "batu": {
+          "type": "object",
+          "additionalProperties": false,
+          "patternProperties": { "^[0-3]$": { "$ref": "#/$defs/hex32" } }
+        },
+        "batl": {
+          "type": "object",
+          "additionalProperties": false,
+          "patternProperties": { "^[0-3]$": { "$ref": "#/$defs/hex32" } }
+        },
+        "mq":   { "$ref": "#/$defs/hex32" },
+        "hid0": { "$ref": "#/$defs/hex32" },
+        "hid1": { "$ref": "#/$defs/hex32" },
+        "iabr": { "$ref": "#/$defs/hex32" },
+        "dabr": { "$ref": "#/$defs/hex32" },
+        "pir":  { "$ref": "#/$defs/hex32" },
+        "reservation": {
+          "description": "The lwarx/stwcx. reservation. NO addr key in v1: the 601's conditional store succeeds on the flag alone, so the reserved address is not observable from a single processor (FORMAT.md section 3.4).",
+          "type": "object",
+          "required": ["valid"],
+          "additionalProperties": false,
+          "properties": { "valid": { "type": "boolean" } }
+        },
+        "mem": {
+          "description": "Byte-granular PHYSICAL memory. Entries must not overlap; entries in initial.mem must not cover [cia, cia+4).",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["addr", "bytes"],
+            "additionalProperties": false,
+            "properties": {
+              "addr":  { "$ref": "#/$defs/hex32" },
+              "bytes": { "$ref": "#/$defs/membytes" }
+            }
+          }
+        }
+      }
+    },
+
+    "access": {
+      "description": "One data-memory transaction. Unordered; instruction fetch is never listed.",
+      "type": "object",
+      "required": ["kind", "addr", "width"],
+      "additionalProperties": false,
+      "properties": {
+        "kind":  { "enum": ["read", "write"] },
+        "addr":  { "$ref": "#/$defs/hex32" },
+        "width": { "enum": [1, 2, 4, 8] }
+      }
+    },
+
+    "exception": {
+      "type": "object",
+      "required": ["vector", "srr0", "srr1", "dar", "dsisr", "msr_after"],
+      "additionalProperties": false,
+      "properties": {
+        "vector":    { "$ref": "#/$defs/hex32" },
+        "srr0":      { "$ref": "#/$defs/hex32" },
+        "srr1":      { "$ref": "#/$defs/hex32" },
+        "dar":       { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/hex32" }] },
+        "dsisr":     { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/hex32" }] },
+        "msr_after": { "$ref": "#/$defs/hex32" }
+      }
+    },
+
+    "vector": {
+      "type": "object",
+      "required": ["name", "opcode", "initial", "final", "undefined", "exception", "flags"],
+      "additionalProperties": false,
+      "properties": {
+        "name":   { "type": "string", "minLength": 1 },
+        "opcode": { "$ref": "#/$defs/hex32" },
+        "asm":    { "type": "string" },
+        "initial": {
+          "$ref": "#/$defs/state",
+          "required": ["cia", "msr"],
+          "not": { "required": ["nia"] }
+        },
+        "final": {
+          "$ref": "#/$defs/state",
+          "required": ["nia"],
+          "not": { "required": ["cia"] }
+        },
+        "reads":     { "$ref": "#/$defs/flatnamelist" },
+        "writes":    { "$ref": "#/$defs/flatnamelist" },
+        "undefined": { "$ref": "#/$defs/flatnamelist" },
+        "accesses":  { "type": "array", "items": { "$ref": "#/$defs/access" } },
+        "exception": {
+          "oneOf": [
+            { "type": "null" },
+            { "$ref": "#/$defs/exception" }
+          ]
+        },
+        "flags": {
+          "description": "The format's designated extension point: the one object where unknown keys are tolerated. Readers MUST ignore flag keys they do not recognize.",
+          "type": "object",
+          "required": ["timing"],
+          "properties": { "timing": { "type": "boolean" } }
+        }
+      }
+    }
+  }
+}

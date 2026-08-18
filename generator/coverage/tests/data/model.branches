@@ -1,0 +1,136 @@
+F 0, "neq_int", "/opt/sail/bin/../share/sail/lib/flow.sail", 78, 26, 78, 48
+F 2, "sail_ones", "/opt/sail/bin/../share/sail/lib/vector.sail", 396, 24, 396, 46
+B 0, "/opt/sail/bin/../share/sail/lib/reverse_endianness.sail", 62, 2, 73, 3
+B 1, "/opt/sail/bin/../share/sail/lib/reverse_endianness.sail", 64, 9, 73, 3
+B 2, "/opt/sail/bin/../share/sail/lib/reverse_endianness.sail", 66, 9, 73, 3
+B 3, "/opt/sail/bin/../share/sail/lib/reverse_endianness.sail", 68, 9, 73, 3
+T 3, 1, "/opt/sail/bin/../share/sail/lib/reverse_endianness.sail", 68, 27, 70, 3
+T 2, 3, "/opt/sail/bin/../share/sail/lib/reverse_endianness.sail", 66, 27, 68, 3
+T 1, 4, "/opt/sail/bin/../share/sail/lib/reverse_endianness.sail", 66, 9, 73, 3
+T 0, 6, "/opt/sail/bin/../share/sail/lib/reverse_endianness.sail", 64, 9, 73, 3
+F 3, "reverse_endianness", "/opt/sail/bin/../share/sail/lib/reverse_endianness.sail", 60, 34, 74, 1
+F 4, "sub_bits_int", "model/prelude.sail", 35, 30, 35, 52
+F 5, "zeros", "model/prelude.sail", 71, 20, 71, 33
+B 4, "model/prelude.sail", 80, 27, 80, 49
+T 4, 8, "model/prelude.sail", 80, 46, 80, 49
+T 4, 9, "model/prelude.sail", 80, 37, 80, 40
+F 7, "bool_to_bits", "model/prelude.sail", 80, 27, 80, 49
+F 11, "rGPR", "model/ppc_regs.sail", 39, 19, 39, 36
+F 12, "wGPR", "model/ppc_regs.sail", 42, 22, 42, 47
+F 16, "wCRfield", "model/ppc_regs.sail", 66, 26, 66, 86
+F 23, "_get_Xer_CMPB", "", 0, 0, 0, 0
+F 24, "_get_Xer_SO", "", 0, 0, 0, 0
+F 25, "set_cr0", "model/ppc_regs.sail", 98, 24, 103, 1
+F 26, "undefined_Msr", "", 0, 0, 0, 0
+F 29, "_get_Msr_EE", "", 0, 0, 0, 0
+F 30, "_get_Msr_EP", "", 0, 0, 0, 0
+F 31, "_get_Msr_FE0", "", 0, 0, 0, 0
+F 34, "_get_Msr_IT", "", 0, 0, 0, 0
+F 35, "_get_Msr_PR", "", 0, 0, 0, 0
+F 36, "_get_Msr_SE", "", 0, 0, 0, 0
+F 37, "write_msr", "model/ppc_regs.sail", 142, 24, 142, 61
+B 5, "model/ppc_regs.sail", 226, 5, 226, 48
+B 6, "model/ppc_regs.sail", 226, 2, 226, 72
+F 59, "_get_Ear_E", "", 0, 0, 0, 0
+F 60, "Mk_SegReg", "", 1, 23, 1, 42
+F 67, "rSR", "model/ppc_regs.sail", 282, 18, 282, 45
+F 68, "wSR", "model/ppc_regs.sail", 285, 21, 285, 45
+F 81, "Mk_P601_Hid0", "", 1, 26, 1, 45
+F 82, "_get_P601_Hid0_LM", "", 0, 0, 0, 0
+F 85, "_get_P601_Hid1_M", "", 0, 0, 0, 0
+F 86, "_get_P601_Hid1_RM", "", 0, 0, 0, 0
+B 7, "model/ppc_debug.sail", 89, 29, 89, 55
+T 7, 14, "model/ppc_debug.sail", 89, 44, 89, 47
+T 8, 15, "model/ppc_softfloat.sail", 52, 55, 52, 57
+F 123, "fp_to_int32", "model/ppc_softfloat.sail", 483, 30, 515, 1
+B 112, "model/ppc_mem.sail", 52, 2, 53, 40
+T 112, 217, "model/ppc_mem.sail", 52, 27, 52, 31
+F 124, "le_munge", "model/ppc_mem.sail", 52, 2, 53, 40
+F 130, "phys_fetch", "model/ppc_mem.sail", 119, 29, 123, 1
+F 133, "_get_Pte0_H", "", 0, 0, 0, 0
+T 115, 222, "", 0, 0, 0, 0
+B 119, "model/ppc_mmu.sail", 117, 45, 118, 29
+B 129, "model/ppc_mmu.sail", 158, 6, 159, 37
+B 134, "model/ppc_mmu.sail", 232, 2, 246, 3
+B 137, "model/ppc_mmu.sail", 236, 6, 238, 40
+T 137, 264, "model/ppc_mmu.sail", 236, 29, 236, 55
+T 134, 265, "model/ppc_mmu.sail", 236, 6, 238, 40
+F 152, "translate_addr", "model/ppc_mmu.sail", 230, 35, 247, 1
+B 142, "model/cores/p601/p601_mmu.sail", 51, 16, 51, 61
+T 142, 270, "model/cores/p601/p601_mmu.sail", 51, 39, 51, 47
+T 143, 271, "model/cores/p601/p601_mmu.sail", 60, 8, 60, 32
+F 159, "data_access_exception", "model/ppc_exceptions.sail", 107, 35, 110, 1
+F 162, "inst_access_fault", "model/ppc_exceptions.sail", 148, 36, 156, 1
+T 152, 296, "model/ppc_exceptions.sail", 177, 59, 177, 74
+B 153, "model/ppc_exceptions.sail", 250, 2, 259, 9
+B 154, "model/ppc_exceptions.sail", 251, 7, 259, 9
+T 153, 303, "model/ppc_exceptions.sail", 250, 25, 250, 30
+F 165, "check_interrupts", "model/ppc_exceptions.sail", 250, 2, 259, 9
+B 157, "model/ppc_insts_int.sail", 74, 24, 74, 61
+T 157, 306, "model/ppc_insts_int.sail", 74, 44, 74, 60
+F 168, "add_with_carry", "model/ppc_insts_int.sail", 69, 37, 76, 1
+B 158, "model/ppc_insts_int.sail", 83, 2, 86, 3
+T 158, 307, "model/ppc_insts_int.sail", 86, 3, 86, 3
+T 159, 308, "model/ppc_insts_int.sail", 85, 35, 85, 35
+T 159, 309, "", 0, 0, 0, 0
+B 160, "model/ppc_insts_int.sail", 88, 2, 88, 32
+T 160, 312, "model/ppc_insts_int.sail", 88, 20, 88, 32
+F 169, "arith_result", "model/ppc_insts_int.sail", 82, 45, 89, 1
+B 161, "model/ppc_insts_int.sail", 96, 2, 96, 27
+T 161, 313, "model/ppc_insts_int.sail", 96, 27, 96, 27
+F 170, "exec_add_sub", "model/ppc_insts_int.sail", 94, 51, 99, 1
+F 173, "ROTL", "model/ppc_insts_int.sail", 633, 22, 633, 46
+T 165, 318, "model/ppc_insts_int.sail", 647, 34, 647, 40
+T 164, 319, "model/ppc_insts_int.sail", 647, 22, 647, 41
+B 166, "model/ppc_insts_int.sail", 646, 32, 646, 51
+B 167, "model/ppc_insts_int.sail", 648, 4, 648, 37
+F 174, "MASK", "model/ppc_insts_int.sail", 641, 24, 651, 1
+F 175, "exec_sra", "model/ppc_insts_int.sail", 735, 40, 743, 1
+F 281, "z_mn_forwards", "", 0, 0, 0, 0
+F 283, "fma_mn_forwards", "", 0, 0, 0, 0
+B 377, "", 0, 0, 0, 0
+B 382, "model/cores/p601/p601_insts_power.sail", 530, 4, 530, 78
+T 697, 1344, "", 0, 0, 0, 0
+T 377, 1345, "model/ppc_insts_int.sail", 176, 2, 176, 27
+B 699, "model/ppc_insts_int.sail", 157, 4, 157, 92
+B 700, "model/ppc_insts_int.sail", 147, 4, 147, 92
+T 700, 1350, "", 0, 0, 0, 0
+T 377, 1351, "model/ppc_insts_int.sail", 146, 2, 146, 25
+F 284, "encdec_backwards", "", 0, 0, 0, 0
+B 1025, "model/ppc_insts_int.sail", 40, 0, 43, 1
+B 1030, "model/cores/p601/p601_insts_power.sail", 606, 16, 606, 43
+B 1161, "model/ppc_insts_int.sail", 287, 24, 287, 66
+T 1025, 2323, "model/ppc_insts_int.sail", 160, 2, 160, 65
+T 1025, 2324, "model/ppc_insts_int.sail", 150, 2, 150, 56
+F 286, "execute", "model/ppc_insts_int.sail", 40, 0, 43, 1
+F 288, "assembly_forwards", "", 0, 0, 0, 0
+F 289, "read_spr", "model/ppc_sprs.sail", 43, 0, 43, 67
+B 1166, "model/cores/p601/p601_core.sail", 56, 2, 70, 3
+T 1166, 2769, "model/cores/p601/p601_core.sail", 70, 3, 70, 3
+F 294, "core_tick", "model/cores/p601/p601_core.sail", 52, 23, 71, 1
+T 1169, 2774, "model/cores/p601/p601_core.sail", 94, 5, 94, 30
+B 1170, "model/cores/p601/p601_core.sail", 92, 2, 94, 31
+F 295, "core_inst_breakpoint", "model/cores/p601/p601_core.sail", 92, 2, 94, 31
+B 1173, "model/cores/p601/p601_core.sail", 108, 2, 108, 71
+F 298, "core_bigendian", "model/cores/p601/p601_core.sail", 146, 28, 146, 43
+T 1175, 2794, "model/ppc_step.sail", 24, 14, 24, 18
+F 299, "traceable", "model/ppc_step.sail", 21, 2, 25, 3
+B 1176, "model/ppc_step.sail", 40, 2, 84, 3
+B 1177, "model/ppc_step.sail", 53, 6, 58, 63
+T 1177, 2797, "model/ppc_step.sail", 58, 63, 58, 63
+B 1178, "model/ppc_step.sail", 63, 6, 82, 7
+B 1179, "model/ppc_step.sail", 76, 8, 81, 9
+B 1180, "model/ppc_step.sail", 78, 36, 78, 74
+T 1180, 2800, "model/ppc_step.sail", 78, 55, 78, 74
+B 1181, "model/ppc_step.sail", 78, 15, 78, 74
+B 1182, "model/ppc_step.sail", 78, 12, 79, 53
+T 1182, 2802, "model/ppc_step.sail", 79, 53, 79, 53
+T 1182, 2803, "model/ppc_step.sail", 79, 17, 79, 53
+T 1179, 2804, "model/ppc_step.sail", 78, 12, 79, 53
+T 1178, 2805, "model/ppc_step.sail", 65, 11, 82, 7
+T 1176, 2807, "model/ppc_step.sail", 42, 25, 83, 5
+B 1183, "model/ppc_step.sail", 87, 2, 87, 46
+T 1183, 2809, "model/ppc_step.sail", 87, 23, 87, 46
+F 300, "step", "model/ppc_step.sail", 32, 18, 88, 1
+T 1186, 2814, "model/ppc_step.sail", 107, 53, 107, 68
+F 301, "run", "model/ppc_step.sail", 97, 17, 119, 1

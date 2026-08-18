@@ -1,0 +1,78 @@
+# CI item 5 (CI item 5) — cross-check against an independent implementation.
+#
+# ADVISORY, NEVER BLOCKING. An independent implementation is itself imperfect:
+# a disagreement means one of the two is wrong, not that the model is. Every
+# hit is either a model bug caught pre-release or a documented divergence —
+# both wins. Hence `continue-on-error: true`.
+#
+# SKELETON. This needs `runners/crosscheck/` — an adaptation that drives some
+# independent implementation with the same vectors (TODO.md M3.10) — which
+# does not exist yet. Until it does the job is skipped, so it can never report
+# a clean cross-check that never happened.
+
+name: Cross-check (advisory)
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "runners/crosscheck/**"
+      - ".github/workflows/cross-check.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cross-check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  replay:
+    name: "CI 5 — replay smoke tier through an independent implementation"
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Check for a cross-check runner adaptation
+        id: adaptation
+        run: |
+          set -euo pipefail
+          if [ -d runners/crosscheck ] && [ -n "$(ls -A runners/crosscheck 2>/dev/null)" ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            {
+              echo "### CI 5 — cross-check replay: NOT RUN"
+              echo
+              echo "\`runners/crosscheck/\` does not exist. This check is a skeleton"
+              echo "until TODO.md M3.10 lands an adaptation."
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "no cross-check adaptation present — nothing was replayed"
+          fi
+
+      - name: Replay and report divergences
+        if: steps.adaptation.outputs.present == 'true'
+        run: |
+          set -euo pipefail
+          # The adaptation owns its own dependencies and entry point; it must
+          # exit 0 whether or not it found divergences, and write a report.
+          # Divergences are data, not failures (CI item 5).
+          make -C runners/crosscheck report VECTORS=../../vectors/smoke \
+            | tee crosscheck-report.txt
+          {
+            echo "### CI 5 — cross-check replay"
+            echo
+            echo '```'
+            head -200 crosscheck-report.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the divergence report
+        if: steps.adaptation.outputs.present == 'true'
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: crosscheck-report
+          path: crosscheck-report.txt
+          retention-days: 14
+          if-no-files-found: warn

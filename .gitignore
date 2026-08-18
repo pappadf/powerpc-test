@@ -1,0 +1,21 @@
+# Build outputs
+build/
+*.o
+*.gz.tmp
+
+# Generator working files
+generator/**/__pycache__/
+generator/**/*.pyc
+generator/work/
+coverage-out/
+
+# Full vector tiers are release artifacts and must never enter git history.
+# Only vectors/smoke/ is in-tree.
+vectors/full/
+vectors/mmu/
+vectors/model-choice/
+vectors/soak/
+
+# Editor / OS noise
+*.swp
+.DS_Store

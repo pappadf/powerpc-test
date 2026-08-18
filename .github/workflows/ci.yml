@@ -1,0 +1,363 @@
+# powerpc-test CI — the five checks of the CI plan in .github/workflows/ci.yml.
+#
+#   1. Round-trip .............. this file, job `round-trip`   [gated: needs M0 + M1.8]
+#   2. Self-fuzz spot-check .... this file, job `self-fuzz`    [gated: needs M0 + M1.8]
+#   3. Model-bump review ....... .github/workflows/model-bump.yml
+#   4. Provenance/pin hygiene .. this file, job `pin-hygiene`  [LIVE]
+#   5. Cross-check (advisory) .. .github/workflows/cross-check.yml
+#
+# Plus `lint`, which needs no Sail toolchain and runs on everything.
+#
+# Honesty rule for this workflow: **no job may report success for work it did
+# not do.** Every component these jobs need now exists, so they run
+# unconditionally and a missing input is a failure rather than a skip -- an
+# empty smoke tier fails loudly via `make smoke-nonempty` rather than
+# reporting a 100% pass over zero vectors.
+
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# Least privilege: nothing in this workflow writes to the repository.
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  # Superseded PR pushes are worth cancelling; main-branch history is not.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  PYTHON_VERSION: "3.12"
+  SAIL_VERSION: "0.20.2"
+
+jobs:
+  # --------------------------------------------------------------------------
+  # Fast lint. No Sail, no emulator, no vectors required — always live.
+  # --------------------------------------------------------------------------
+  lint:
+    name: Lint (schema, python, size gate)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Full history so the size gate can diff against the PR base commit.
+          fetch-depth: 0
+
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Install the JSON Schema validator
+        # Without this, validate-schema.py degrades to a JSON syntax check and
+        # says so. CI must always run the strong version.
+        run: python3 -m pip install --quiet jsonschema
+
+      - name: Validate spec/vector.schema.json and every vector file
+        run: make validate-schema
+
+      - name: Byte-compile the python sources
+        run: make compile-python
+
+      - name: Size gate — no release-tier or oversized files in git (the repository layout in README.md)
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          if [ -n "${BASE_SHA:-}" ]; then
+            python3 .github/scripts/check-large-files.py --base "$BASE_SHA"
+          else
+            python3 .github/scripts/check-large-files.py
+          fi
+
+  # --------------------------------------------------------------------------
+  # The reference runner is the executable definition of the spec (the reference-runner contract in runners/reference/README.md)
+  # and must stay portable. Two compilers is a matrix that earns its keep:
+  # -Wall -Wextra -Wpedantic -Werror finds different things under gcc and
+  # clang, and the runner is code other people will compile on other systems.
+  # --------------------------------------------------------------------------
+  runner-build:
+    name: Reference runner builds warning-clean (${{ matrix.cc }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        cc: [gcc, clang]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install build dependencies
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends zlib1g-dev clang
+
+      - name: Build with -Werror
+        env:
+          CC: ${{ matrix.cc }}
+        run: |
+          set -euo pipefail
+          # The runner's Makefile declares CC and CFLAGS with `?=`, so a
+          # command-line override wins. Mirrors its own default flags plus
+          # -Werror; keep in sync with runners/reference/Makefile.
+          make -C runners/reference clean
+          make -C runners/reference \
+            CC="$CC" \
+            CFLAGS="-std=c99 -Wall -Wextra -Wpedantic -O2 -Werror"
+
+  # --------------------------------------------------------------------------
+  # Model-free vector check — LIVE, and deliberately NOT called a round-trip.
+  #
+  # The runner's dry-run backend applies each vector's own `final` state, so
+  # the vector is its own oracle. That exercises the loader, the randomization
+  # envelope and the entire comparison engine against the real smoke tier
+  # without the M0 harness — but it cannot see model drift, harness drift, or a
+  # wrong expected output. CI item 1 is the `round-trip` job below, and this
+  # job is not a substitute for it.
+  #
+  # `make dryrun` also runs a negative control (a deliberately injected fault
+  # that MUST be reported), because a comparison engine that compares nothing
+  # would make the positive half pass vacuously.
+  # --------------------------------------------------------------------------
+  runner-dryrun:
+    name: "Runner dry-run over the smoke tier (model-free — not CI 1)"
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install build dependencies
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends zlib1g-dev
+
+      - name: Replay the smoke tier against itself, then prove faults are caught
+        run: make dryrun SEED=0 REPLAYS=4
+
+  # --------------------------------------------------------------------------
+  # CI item 4 (CI item 4, §4.6, §7.5) — LIVE since day one.
+  # --------------------------------------------------------------------------
+  pin-hygiene:
+    name: "CI 4 — submodule pin and provenance hygiene"
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: true
+          fetch-depth: 0
+
+      - name: Submodule checkout matches recorded pointer and is clean
+        run: make check-pin
+
+      - name: Pinned commit is reachable from powerpc-sail main
+        run: |
+          set -eu
+          pinned=$(git ls-tree HEAD powerpc-sail | awk '{print $3}')
+          git -C powerpc-sail fetch origin main
+          if git -C powerpc-sail merge-base --is-ancestor "$pinned" origin/main; then
+            echo "OK: $pinned is reachable from powerpc-sail origin/main"
+          else
+            echo "ERROR: submodule pointer $pinned is not reachable from powerpc-sail main" >&2
+            echo "The submodule must only ever reference commits pushed to powerpc-sail main." >&2
+            exit 1
+          fi
+
+      - name: Released vector provenance names the pinned model commit
+        # Vacuous until M1.7 lands vectors — the script says so out loud rather
+        # than reporting a clean bill of health for zero files.
+        run: make check-provenance
+
+  # --------------------------------------------------------------------------
+  # Build the oracle once, share it. Two jobs replay vectors through it and
+  # the model build (sail -c over ~20 source files, then gcc over a 3 MB
+  # generated C file) is by far the slowest thing in this workflow.
+  # --------------------------------------------------------------------------
+  build-model:
+    name: Build model emulator + single-step harness
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: true
+
+      - name: Record the pinned model commit
+        id: pin
+        run: echo "sha=$(git ls-tree HEAD powerpc-sail | awk '{print $3}')" >> "$GITHUB_OUTPUT"
+
+      - uses: ./.github/actions/setup-sail
+        with:
+          sail-version: ${{ env.SAIL_VERSION }}
+
+      # The build is a pure function of (model sources, Sail version, build
+      # rules), and the model sources are exactly the pinned commit — so the
+      # commit sha is a sound cache key.
+      - name: Cache the built model
+        id: model-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: powerpc-sail/build
+          key: model-${{ runner.os }}-sail${{ env.SAIL_VERSION }}-${{ steps.pin.outputs.sha }}-${{ hashFiles('powerpc-sail/Makefile') }}
+
+      - name: Mark cached build outputs newer than the checkout
+        if: steps.model-cache.outputs.cache-hit == 'true'
+        # git checkout stamps sources with the current time; restored cache
+        # entries keep their original mtimes, so make would rebuild everything
+        # despite a valid cache. The key already pins the exact sources.
+        run: find powerpc-sail/build -type f -exec touch {} +
+
+      - name: Build the emulator
+        run: make emulator
+
+      - name: Build the single-step harness
+        run: make harness
+
+      - name: Upload the built oracle
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: model-build
+          path: |
+            powerpc-sail/build/ppc_p601
+            powerpc-sail/build/ppc_p601_harness
+          retention-days: 7
+          if-no-files-found: error
+
+  # --------------------------------------------------------------------------
+  # CI item 1 (CI item 1) — replay the smoke tier through the model.
+  # SKELETON until M0 (harness) and M1.8 (runner) land; skipped, never faked.
+  # --------------------------------------------------------------------------
+  round-trip:
+    name: "CI 1 — round-trip: smoke tier through the model (100% required)"
+    needs: build-model
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: true
+
+      - name: Install runtime and runner build dependencies
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends libgmp-dev zlib1g-dev
+
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: model-build
+          path: powerpc-sail/build
+
+      - name: Restore the executable bit (artifacts are zipped without it)
+        run: chmod +x powerpc-sail/build/ppc_p601 powerpc-sail/build/ppc_p601_harness
+
+      # `make test` refuses to run against an empty vectors/smoke/ — replaying
+      # zero vectors is not a 100% pass rate (see `make smoke-nonempty`).
+      # SEED=0 keeps this job reproducible; randomization is job `self-fuzz`.
+      - name: Replay vectors/smoke through the reference runner
+        run: make test SEED=0 REPLAYS=4
+
+      - name: Summarise
+        if: always()
+        run: |
+          {
+            echo "### CI 1 — round-trip"
+            echo
+            echo "smoke vector files: $(find vectors/smoke -name '*.json*' | wc -l)"
+            echo "seed 0, 4 replays per vector"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  # --------------------------------------------------------------------------
+  # CI item 2 (CI item 2, §4.1) — the sparseness claim, re-checked.
+  #
+  # A vector lists only the state its result depends on; everything else may be
+  # anything. This job re-runs a sample with FRESH RANDOM unlisted state, so a
+  # dependency the generator failed to record shows up as a failure here rather
+  # than as a nondeterministic failure in somebody's emulator.
+  # SKELETON until M0 + M1.8 land.
+  # --------------------------------------------------------------------------
+  self-fuzz:
+    name: "CI 2 — self-fuzz spot-check (randomized unlisted state)"
+    needs: build-model
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: true
+
+      - name: Install runtime and runner build dependencies
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends libgmp-dev zlib1g-dev
+
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: model-build
+          path: powerpc-sail/build
+
+      - name: Restore the executable bit (artifacts are zipped without it)
+        run: chmod +x powerpc-sail/build/ppc_p601 powerpc-sail/build/ppc_p601_harness
+
+      - name: Pick and publish a seed
+        id: seed
+        # Published before the run, and to the job summary, because a failure
+        # here is only actionable if it can be reproduced exactly
+        # (spec/RUNNING.md: a runner MUST log its seed).
+        run: |
+          set -euo pipefail
+          seed=$(od -An -N4 -tu4 /dev/urandom | tr -d ' ')
+          echo "seed=$seed" >> "$GITHUB_OUTPUT"
+          echo "self-fuzz seed: $seed"
+          {
+            echo "### CI 2 — self-fuzz spot-check"
+            echo
+            echo '```'
+            echo "SEED=$seed REPLAYS=16"
+            echo "reproduce: make selfcheck SEED=$seed SELFCHECK_REPLAYS=16"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Re-verify smoke vectors with fresh randomized unlisted state
+        env:
+          SEED: ${{ steps.seed.outputs.seed }}
+        run: make selfcheck SEED="$SEED" SELFCHECK_REPLAYS=16
+
+  # --------------------------------------------------------------------------
+  # One required check for branch protection. Skipped jobs are fine (their
+  # inputs do not exist yet); failed or cancelled ones are not.
+  # --------------------------------------------------------------------------
+  ci-ok:
+    name: CI status
+    if: always()
+    needs:
+      - lint
+      - runner-build
+      - runner-dryrun
+      - pin-hygiene
+      - build-model
+      - round-trip
+      - self-fuzz
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fail if any check failed
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          set -euo pipefail
+          echo "$NEEDS" | python3 -c '
+          import json, sys
+          needs = json.load(sys.stdin)
+          bad = {k: v["result"] for k, v in needs.items()
+                 if v["result"] not in ("success", "skipped")}
+          for name, info in sorted(needs.items()):
+              print("%10s  %s" % (info["result"], name))
+          if bad:
+              print()
+              print("FAILED: " + ", ".join(f"{k} ({v})" for k, v in sorted(bad.items())))
+              sys.exit(1)
+          skipped = [k for k, v in needs.items() if v["result"] == "skipped"]
+          if skipped:
+              print()
+              print("Skipped: " + ", ".join(sorted(skipped)))
+          '

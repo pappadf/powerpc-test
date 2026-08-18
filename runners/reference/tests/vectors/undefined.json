@@ -1,0 +1,63 @@
+{
+  "format": "1.0",
+  "provenance": {
+    "generator": {
+      "repo": "powerpc-test",
+      "commit": "3363c2dea6902e7deeec6bdfaf569348e0fd7e44",
+      "version": "hand-0"
+    },
+    "model": {
+      "repo": "powerpc-sail",
+      "commit": "676ef93417949b8220924866d803f5f2c3d6390a"
+    },
+    "seed": "0x0000000000000000",
+    "generated": "2026-08-17T00:00:00Z",
+    "mem_window": {
+      "base": "0x00100000",
+      "size": "0x00010000"
+    },
+    "tier": "smoke",
+    "normative": true,
+    "instruction": "divs",
+    "count": 1
+  },
+  "vectors": [
+    {
+      "name": "divs. 0000 divide by zero, undefined results",
+      "opcode": "0x7C832AD7",
+      "asm": "divs. r4,r3,r5",
+      "initial": {
+        "cia": "0x00100000",
+        "msr": "0x00001000",
+        "gpr": {
+          "3": "0x00000010",
+          "5": "0x00000000"
+        }
+      },
+      "final": {
+        "nia": "0x00100004"
+      },
+      "reads": [
+        "cia",
+        "gpr3",
+        "gpr5"
+      ],
+      "writes": [
+        "nia",
+        "gpr4",
+        "mq",
+        "cr0"
+      ],
+      "undefined": [
+        "gpr4",
+        "mq",
+        "cr0"
+      ],
+      "accesses": [],
+      "exception": null,
+      "flags": {
+        "timing": false
+      }
+    }
+  ]
+}

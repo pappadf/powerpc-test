@@ -1,0 +1,45 @@
+{
+  "format": "1.0",
+  "provenance": {
+    "generator": { "repo": "powerpc-test", "commit": "3363c2dea6902e7deeec6bdfaf569348e0fd7e44", "version": "hand-0" },
+    "model": { "repo": "powerpc-sail", "commit": "676ef93417949b8220924866d803f5f2c3d6390a" },
+    "seed": "0x0000000000000000",
+    "generated": "2026-08-17T00:00:00Z",
+    "mem_window": { "base": "0x00100000", "size": "0x00010000" },
+    "tier": "smoke",
+    "normative": true,
+    "instruction": "sc",
+    "count": 1
+  },
+  "vectors": [
+    {
+      "name": "sc 0000 system call, ME set",
+      "opcode": "0x44000002",
+      "asm": "sc 0x0002",
+      "initial": {
+        "cia": "0x00100000",
+        "msr": "0x00003000",
+        "gpr": { "0": "0x00000000" }
+      },
+      "final": {
+        "nia": "0x00000C00",
+        "srr0": "0x00100004",
+        "srr1": "0x00023000",
+        "msr": "0x00001000"
+      },
+      "reads": ["cia", "msr", "gpr0"],
+      "writes": ["nia", "msr", "srr0", "srr1"],
+      "undefined": [],
+      "accesses": [],
+      "exception": {
+        "vector": "0x00000C00",
+        "srr0": "0x00100004",
+        "srr1": "0x00023000",
+        "dar": null,
+        "dsisr": null,
+        "msr_after": "0x00001000"
+      },
+      "flags": { "timing": false }
+    }
+  ]
+}

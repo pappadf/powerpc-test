@@ -1,0 +1,356 @@
+{
+  "format": "1.0",
+  "provenance": {
+    "generator": {
+      "repo": "powerpc-test",
+      "commit": "3363c2dea6902e7deeec6bdfaf569348e0fd7e44",
+      "version": "hand-0"
+    },
+    "model": {
+      "repo": "powerpc-sail",
+      "commit": "676ef93417949b8220924866d803f5f2c3d6390a"
+    },
+    "seed": "0x0000000000000000",
+    "generated": "2026-08-17T00:00:00Z",
+    "mem_window": {
+      "base": "0x00100000",
+      "size": "0x00010000"
+    },
+    "tier": "smoke",
+    "normative": true,
+    "instruction": "sample",
+    "count": 7
+  },
+  "vectors": [
+    {
+      "name": "add. 0000",
+      "opcode": "0x7CA32215",
+      "asm": "add. r5,r3,r4",
+      "initial": {
+        "cia": "0x00100000",
+        "msr": "0x00001000",
+        "gpr": {
+          "3": "0x00000005",
+          "4": "0x00000007"
+        },
+        "xer": {
+          "so": "0x0"
+        }
+      },
+      "final": {
+        "nia": "0x00100004",
+        "gpr": {
+          "5": "0x0000000C"
+        },
+        "cr": {
+          "0": "0x4"
+        }
+      },
+      "reads": [
+        "cia",
+        "gpr3",
+        "gpr4",
+        "xer.so"
+      ],
+      "writes": [
+        "nia",
+        "gpr5",
+        "cr0"
+      ],
+      "undefined": [],
+      "accesses": [],
+      "exception": null,
+      "flags": {
+        "timing": false
+      }
+    },
+    {
+      "name": "lwz 0000 aligned",
+      "opcode": "0x80C70004",
+      "asm": "lwz r6,4(r7)",
+      "initial": {
+        "cia": "0x00100000",
+        "msr": "0x00001000",
+        "gpr": {
+          "7": "0x00100100"
+        },
+        "mem": [
+          {
+            "addr": "0x00100104",
+            "bytes": "DEADBEEF"
+          }
+        ]
+      },
+      "final": {
+        "nia": "0x00100004",
+        "gpr": {
+          "6": "0xDEADBEEF"
+        }
+      },
+      "reads": [
+        "cia",
+        "gpr7",
+        "mem:0x00100104+4"
+      ],
+      "writes": [
+        "nia",
+        "gpr6"
+      ],
+      "undefined": [],
+      "accesses": [
+        {
+          "kind": "read",
+          "addr": "0x00100104",
+          "width": 4
+        }
+      ],
+      "exception": null,
+      "flags": {
+        "timing": false
+      }
+    },
+    {
+      "name": "stwcx. 0000 reservation held",
+      "opcode": "0x7CA0392D",
+      "asm": "stwcx. r5,0,r7",
+      "initial": {
+        "cia": "0x00100000",
+        "msr": "0x00001000",
+        "gpr": {
+          "5": "0x11223344",
+          "7": "0x00100200"
+        },
+        "xer": {
+          "so": "0x0"
+        },
+        "reservation": {
+          "valid": true
+        }
+      },
+      "final": {
+        "nia": "0x00100004",
+        "cr": {
+          "0": "0x2"
+        },
+        "reservation": {
+          "valid": false
+        },
+        "mem": [
+          {
+            "addr": "0x00100200",
+            "bytes": "11223344"
+          }
+        ]
+      },
+      "reads": [
+        "cia",
+        "gpr5",
+        "gpr7",
+        "xer.so",
+        "reservation"
+      ],
+      "writes": [
+        "nia",
+        "cr0",
+        "reservation",
+        "mem:0x00100200+4"
+      ],
+      "undefined": [],
+      "accesses": [
+        {
+          "kind": "write",
+          "addr": "0x00100200",
+          "width": 4
+        }
+      ],
+      "exception": null,
+      "flags": {
+        "timing": false
+      }
+    },
+    {
+      "name": "stwcx. 0001 no reservation",
+      "opcode": "0x7CA0392D",
+      "asm": "stwcx. r5,0,r7",
+      "initial": {
+        "cia": "0x00100000",
+        "msr": "0x00001000",
+        "gpr": {
+          "5": "0x11223344",
+          "7": "0x00100200"
+        },
+        "xer": {
+          "so": "0x1"
+        },
+        "reservation": {
+          "valid": false
+        }
+      },
+      "final": {
+        "nia": "0x00100004",
+        "cr": {
+          "0": "0x1"
+        }
+      },
+      "reads": [
+        "cia",
+        "gpr7",
+        "xer.so",
+        "reservation"
+      ],
+      "writes": [
+        "nia",
+        "cr0"
+      ],
+      "undefined": [],
+      "accesses": [],
+      "exception": null,
+      "flags": {
+        "timing": false
+      }
+    },
+    {
+      "name": "sc 0000",
+      "opcode": "0x44000002",
+      "asm": "sc",
+      "initial": {
+        "cia": "0x00100000",
+        "msr": "0x00001000",
+        "gpr": {
+          "0": "0x00000000"
+        }
+      },
+      "final": {
+        "nia": "0x00000C00",
+        "srr0": "0x00100004",
+        "srr1": "0x00021000",
+        "msr": "0x00001000"
+      },
+      "reads": [
+        "cia",
+        "gpr0",
+        "msr"
+      ],
+      "writes": [
+        "nia",
+        "srr0",
+        "srr1",
+        "msr"
+      ],
+      "undefined": [],
+      "accesses": [],
+      "exception": {
+        "vector": "0x00000C00",
+        "srr0": "0x00100004",
+        "srr1": "0x00021000",
+        "dar": null,
+        "dsisr": null,
+        "msr_after": "0x00001000"
+      },
+      "flags": {
+        "timing": false
+      }
+    },
+    {
+      "name": "tw 0000 trap taken",
+      "opcode": "0x7FE32008",
+      "asm": "tw 31,r3,r4",
+      "initial": {
+        "cia": "0x00100000",
+        "msr": "0x00001000",
+        "gpr": {
+          "3": "0x00000001",
+          "4": "0x00000002"
+        }
+      },
+      "final": {
+        "nia": "0x00000700",
+        "srr0": "0x00100000",
+        "srr1": "0x00021000",
+        "msr": "0x00001000"
+      },
+      "reads": [
+        "cia",
+        "gpr3",
+        "gpr4",
+        "msr"
+      ],
+      "writes": [
+        "nia",
+        "srr0",
+        "srr1",
+        "msr"
+      ],
+      "undefined": [],
+      "accesses": [],
+      "exception": {
+        "vector": "0x00000700",
+        "srr0": "0x00100000",
+        "srr1": "0x00021000",
+        "dar": null,
+        "dsisr": null,
+        "msr_after": "0x00001000"
+      },
+      "flags": {
+        "timing": false
+      }
+    },
+    {
+      "name": "fadds 0000 denormal addend",
+      "opcode": "0xEC22182A",
+      "asm": "fadds f1,f2,f3",
+      "initial": {
+        "cia": "0x00100000",
+        "msr": "0x00003000",
+        "fpr": {
+          "2": "0x3FF0000000000000",
+          "3": "0x0000000000000001"
+        },
+        "fpscr": {
+          "rn": "0x0",
+          "ve": "0x0",
+          "oe": "0x0",
+          "ue": "0x0",
+          "ze": "0x0",
+          "xe": "0x0"
+        }
+      },
+      "final": {
+        "nia": "0x00100004",
+        "fpr": {
+          "1": "0x3FF0000000000000"
+        },
+        "fpscr": {
+          "fx": "0x1",
+          "xx": "0x1",
+          "fi": "0x1",
+          "fr": "0x0",
+          "fprf": "0x04"
+        }
+      },
+      "reads": [
+        "cia",
+        "fpr2",
+        "fpr3",
+        "fpscr.rn",
+        "fpscr.ve",
+        "msr"
+      ],
+      "writes": [
+        "nia",
+        "fpr1",
+        "fpscr.fx",
+        "fpscr.xx",
+        "fpscr.fi",
+        "fpscr.fr",
+        "fpscr.fprf"
+      ],
+      "undefined": [],
+      "accesses": [],
+      "exception": null,
+      "flags": {
+        "timing": false
+      }
+    }
+  ]
+}

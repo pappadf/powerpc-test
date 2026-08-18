@@ -1,0 +1,39 @@
+{
+  "format": "1.0",
+  "vectors": [
+    {
+      "name": "add. 0000",
+      "opcode": "0x7CA32215",
+      "asm": "add. r5,r3,r4",
+      "initial": {
+        "cia": "0x00100000",
+        "msr": "0x00001000",
+        "gpr": {
+          "3": "0x00000005",
+          "4": "0x00000007"
+        }
+      },
+      "final": {
+        "nia": "0x00100004",
+        "gpr": {
+          "5": "0x0000000C"
+        }
+      },
+      "reads": [
+        "cia",
+        "gpr3",
+        "gpr4"
+      ],
+      "writes": [
+        "nia",
+        "gpr5"
+      ],
+      "undefined": [],
+      "accesses": [],
+      "exception": null,
+      "flags": {
+        "timing": false
+      }
+    }
+  ]
+}

@@ -1,0 +1,162 @@
+# CI item 3 (CI item 3) — model-bump review.
+#
+# "On a PR that moves the submodule pointer, regenerate the smoke tier and post
+#  the vector diff as the review artifact — a semantic model change must be
+#  *visible* as changed expected outputs and reviewed like a snapshot test."
+#
+# Two halves:
+#
+#   LIVE TODAY: what moved upstream — the commit list, the diffstat, and
+#   whether any `model/*.sail` source was touched. Needs nothing but git.
+#
+#   SKELETON until M0 (single-step harness) + M3 (generator): the regenerated
+#   smoke tier diffed against the committed one. Until then the report says, in
+#   the PR comment, that the bump was NOT reviewed for vector impact — rather
+#   than quietly omitting the section and looking reviewed.
+#
+# Deliberately non-blocking: submodule bumps must be able to land before the
+# generator exists (TODO.md M0.7 makes the first bump the pin-hygiene shakedown).
+# Blocking pin hygiene lives in ci.yml.
+
+name: Model bump review
+
+on:
+  pull_request:
+    paths:
+      - "powerpc-sail"
+
+permissions:
+  contents: read
+  # To post the review as a PR comment. Note that PRs from forks get a
+  # read-only token regardless; the comment step tolerates that failure and the
+  # report is always available as an artifact and in the job summary.
+  pull-requests: write
+
+concurrency:
+  group: model-bump-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+env:
+  SAIL_VERSION: "0.20.2"
+
+jobs:
+  review:
+    name: "CI 3 — model bump: upstream change and vector impact"
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: true
+          # Full history in the superproject and the submodule: the report
+          # needs both the old and the new model commits locally.
+          fetch-depth: 0
+
+      - name: Resolve the old and new model pointers
+        id: pointers
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          old=$(git rev-parse "$BASE_SHA:powerpc-sail")
+          new=$(git rev-parse "HEAD:powerpc-sail")
+          echo "old=$old" >> "$GITHUB_OUTPUT"
+          echo "new=$new" >> "$GITHUB_OUTPUT"
+          if [ "$old" = "$new" ]; then
+            echo "moved=false" >> "$GITHUB_OUTPUT"
+            echo "Submodule pointer unchanged ($old) — nothing to review."
+          else
+            echo "moved=true" >> "$GITHUB_OUTPUT"
+            echo "Submodule pointer moved: $old -> $new"
+          fi
+
+      - name: Fetch both model commits
+        if: steps.pointers.outputs.moved == 'true'
+        run: |
+          set -euo pipefail
+          # The old pointer may not be an ancestor of the submodule's current
+          # checkout; fetch main (and tags) so `git log old..new` can resolve.
+          git -C powerpc-sail fetch --no-tags origin main || true
+          git -C powerpc-sail fetch origin "${{ steps.pointers.outputs.old }}" || true
+
+      # --- the regeneration half ---------------------------------------
+      #
+      # Gated only on the pointer actually having moved. The harness and the
+      # generator both exist now, so a failure here is a real failure and must
+      # be seen, not skipped.
+
+      - uses: ./.github/actions/setup-sail
+        if: steps.pointers.outputs.moved == 'true'
+        with:
+          sail-version: ${{ env.SAIL_VERSION }}
+
+      - name: Cache the built model (new pointer)
+        if: steps.pointers.outputs.moved == 'true'
+        id: model-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: powerpc-sail/build
+          key: model-${{ runner.os }}-sail${{ env.SAIL_VERSION }}-${{ steps.pointers.outputs.new }}-${{ hashFiles('powerpc-sail/Makefile') }}
+
+      - name: Mark cached build outputs newer than the checkout
+        if: steps.pointers.outputs.moved == 'true' && steps.model-cache.outputs.cache-hit == 'true'
+        run: find powerpc-sail/build -type f -exec touch {} +
+
+      - name: Build the oracle at the new pointer
+        if: steps.pointers.outputs.moved == 'true'
+        run: |
+          set -euo pipefail
+          make emulator
+          make harness
+
+      - name: Regenerate the smoke tier and diff it against the committed one
+        if: steps.pointers.outputs.moved == 'true'
+        id: regen
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/regen" model-bump-report
+          # Fixed seed: the point of the diff is the model's behaviour, not the
+          # generator's randomness. A seed change would make everything differ.
+          make generate TIER=smoke OUT="$RUNNER_TEMP/regen" SEED=0
+          python3 .github/scripts/vector-diff.py \
+            vectors/smoke "$RUNNER_TEMP/regen" \
+            > model-bump-report/vector.diff || true
+          echo "diff=model-bump-report/vector.diff" >> "$GITHUB_OUTPUT"
+          wc -l < model-bump-report/vector.diff
+
+      # --- the report: always produced --------------------------------------
+
+      - name: Build the review report
+        if: steps.pointers.outputs.moved == 'true'
+        run: |
+          set -euo pipefail
+          mkdir -p model-bump-report
+          bash .github/scripts/model-bump-report.sh \
+            "${{ steps.pointers.outputs.old }}" \
+            "${{ steps.pointers.outputs.new }}" \
+            "${{ steps.regen.outputs.diff }}" \
+            > model-bump-report/report.md
+          cat model-bump-report/report.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the review artifact
+        if: steps.pointers.outputs.moved == 'true'
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: model-bump-report
+          path: model-bump-report/
+          retention-days: 30
+          if-no-files-found: error
+
+      - name: Post the report as a PR comment
+        if: steps.pointers.outputs.moved == 'true'
+        # Fork PRs get a read-only token, so this can legitimately fail. The
+        # report is in the job summary and the artifact either way.
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          # Update the previous comment when possible so a busy PR does not
+          # collect one report per push; fall back to a new comment.
+          gh pr comment "$PR" --body-file model-bump-report/report.md --edit-last \
+            || gh pr comment "$PR" --body-file model-bump-report/report.md

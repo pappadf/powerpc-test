@@ -1,0 +1,156 @@
+name: Vector disagreement
+description: A test vector disagrees with my emulator (or with hardware)
+title: "[vector] <mnemonic>: <one-line summary>"
+labels: ["vector-disagreement", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you — a disagreement is exactly the report this project wants.
+
+        It is genuinely uncertain who is wrong: the model these vectors come
+        from **has not been validated against real 601 silicon**
+        (see [INTEGRATING.md §1](https://github.com/pappadf/powerpc-test/blob/main/INTEGRATING.md)). Your
+        disagreement is one of three things — a bug in your emulator, a bug in
+        the model, or a bug in our generator — and the fields below are what it
+        takes to tell them apart quickly.
+
+        Before filing, the two checks that resolve most first-day reports:
+        does your runner **write the opcode bytes at `cia`** before executing
+        (this is required of runners, and the bytes are not repeated in
+        `initial.mem`), and are you **comparing an element the vector marked
+        `undefined`**?
+
+  - type: input
+    id: vector-file
+    attributes:
+      label: Vector file
+      description: The file, as released — e.g. `smoke/add.json.gz`
+      placeholder: smoke/add.json.gz
+    validations:
+      required: true
+
+  - type: input
+    id: vector-name
+    attributes:
+      label: Vector name
+      description: The `name` field of the failing vector — e.g. `add. 0007`
+      placeholder: "add. 0007"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: tier
+    attributes:
+      label: Tier
+      options:
+        - smoke
+        - full
+        - mmu
+        - model-choice (non-normative — expected to disagree)
+        - other / not sure
+    validations:
+      required: true
+
+  - type: textarea
+    id: provenance
+    attributes:
+      label: Provenance block
+      description: >-
+        The `provenance` header from the top of the vector file, **verbatim**.
+        It names the generator and model commits, which is how we know which
+        model revision you are disagreeing with. Without it we cannot triage.
+      render: json
+      placeholder: |
+        {
+          "generator": { "repo": "powerpc-test", "commit": "…", "version": "0.1.0" },
+          "model":     { "repo": "powerpc-sail", "commit": "…" },
+          "seed": "0x…", "generated": "…", "tier": "smoke",
+          "mem_window": { "base": "0x00100000", "size": "0x00010000" },
+          "instruction": "add.", "count": 500
+        }
+    validations:
+      required: true
+
+  - type: input
+    id: emulator
+    attributes:
+      label: Emulator and version
+      description: What is disagreeing — name, version or commit, and language.
+      placeholder: "myppc 0.4.2 (C++), commit abc1234"
+    validations:
+      required: true
+
+  - type: textarea
+    id: first-diff
+    attributes:
+      label: First differing state element
+      description: >-
+        The element name (`gpr5`, `xer.ca`, `cr0`, `mem:0x00100010+4`, `nia`…)
+        with the expected and actual values. A conforming runner reports this
+        for you. If several elements differ, the first one is the one that
+        matters.
+      placeholder: |
+        element:  xer.ca
+        expected: 0x1
+        actual:   0x0
+    validations:
+      required: true
+
+  - type: dropdown
+    id: randomization
+    attributes:
+      label: Does it reproduce with randomization disabled?
+      description: >-
+        This single answer changes the diagnosis completely. If it only fails
+        with randomization on, either your emulator reads state the instruction
+        should not read, or our generator missed an input dependency — and the
+        second is our most important class of bug.
+      options:
+        - "Yes — fails with randomization off too"
+        - "No — only fails with randomization on"
+        - "Haven't tried"
+    validations:
+      required: true
+
+  - type: input
+    id: seed
+    attributes:
+      label: Seed and replay count
+      description: >-
+        Required if it only fails with randomization on — a randomized failure
+        is only useful if it can be reproduced exactly.
+      placeholder: "--seed 3735928559 --replays 8"
+
+  - type: dropdown
+    id: runner
+    attributes:
+      label: How are you running the vectors?
+      options:
+        - The reference runner with my emulator's step() shim
+        - My own loader/runner
+        - Other
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: hardware
+    attributes:
+      label: Evidence class
+      description: >-
+        Tick anything that applies. Evidence from real 601 silicon outranks the
+        model by design, and a report carrying it is treated as a model bug
+        until proven otherwise.
+      options:
+        - label: I have evidence from **real PowerPC 601 hardware**
+        - label: I have a citation from the MPC601 User's Manual (please quote section/table below)
+        - label: Another independent emulator agrees with me, not with the vector
+        - label: None of the above — my emulator simply disagrees
+
+  - type: textarea
+    id: details
+    attributes:
+      label: Anything else
+      description: >-
+        Manual citations, a minimal reproduction, your reasoning about who is
+        right, or a link to the failing CI run.

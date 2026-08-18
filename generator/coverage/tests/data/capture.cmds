@@ -1,0 +1,19 @@
+# Three steps chosen for variety: an integer op with Rc, a byte load, and an
+# illegal opcode that takes a program exception.
+RESET
+SET cia 0x00100000
+SET gpr3 0x00000005
+SET gpr4 0x00000007
+OPCODE 0x7CA32215
+STEP
+RESET
+SET cia 0x00100000
+SET gpr3 0x00100100
+MEM 0x00100100 A5
+OPCODE 0x88A30000
+STEP
+RESET
+SET cia 0x00100000
+OPCODE 0x00000000
+STEP
+QUIT

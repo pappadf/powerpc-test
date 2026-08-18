@@ -1,0 +1,4 @@
+# Build outputs of the reference runner.
+ppc-runner
+build/
+tests/tmp/

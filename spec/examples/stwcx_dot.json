@@ -1,0 +1,63 @@
+{
+  "format": "1.0",
+  "provenance": {
+    "generator": { "repo": "powerpc-test", "commit": "3363c2dea6902e7deeec6bdfaf569348e0fd7e44", "version": "hand-0" },
+    "model": { "repo": "powerpc-sail", "commit": "676ef93417949b8220924866d803f5f2c3d6390a" },
+    "seed": "0x0000000000000000",
+    "generated": "2026-08-17T00:00:00Z",
+    "mem_window": { "base": "0x00100000", "size": "0x00010000" },
+    "tier": "smoke",
+    "normative": true,
+    "instruction": "stwcx.",
+    "count": 2
+  },
+  "vectors": [
+    {
+      "name": "stwcx. 0000 no reservation",
+      "opcode": "0x7CA3212D",
+      "asm": "stwcx. r5,r3,r4",
+      "initial": {
+        "cia": "0x00100000",
+        "msr": "0x00000000",
+        "gpr": { "3": "0x00100010", "4": "0x00000000" },
+        "xer": { "so": "0x0" },
+        "reservation": { "valid": false }
+      },
+      "final": {
+        "nia": "0x00100004",
+        "cr": { "0": "0x0" }
+      },
+      "reads": ["cia", "gpr3", "gpr4", "xer.so", "reservation"],
+      "writes": ["nia", "cr0"],
+      "undefined": [],
+      "accesses": [],
+      "exception": null,
+      "flags": { "timing": false }
+    },
+    {
+      "name": "stwcx. 0001 reservation held",
+      "opcode": "0x7CA3212D",
+      "asm": "stwcx. r5,r3,r4",
+      "initial": {
+        "cia": "0x00100000",
+        "msr": "0x00000000",
+        "gpr": { "3": "0x00100010", "4": "0x00000000", "5": "0xA5A5A5A5" },
+        "xer": { "so": "0x1" },
+        "sr": { "0": "0x00000000" },
+        "reservation": { "valid": true }
+      },
+      "final": {
+        "nia": "0x00100004",
+        "cr": { "0": "0x3" },
+        "reservation": { "valid": false },
+        "mem": [{ "addr": "0x00100010", "bytes": "A5A5A5A5" }]
+      },
+      "reads": ["cia", "msr", "gpr3", "gpr4", "gpr5", "xer.so", "sr0", "hid0", "dabr", "reservation"],
+      "writes": ["nia", "cr0", "reservation", "mem:0x00100010+4"],
+      "undefined": [],
+      "accesses": [{ "kind": "write", "addr": "0x00100010", "width": 4 }],
+      "exception": null,
+      "flags": { "timing": false }
+    }
+  ]
+}
