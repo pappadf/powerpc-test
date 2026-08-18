@@ -191,6 +191,15 @@ def _random_value(rng: random.Random, name: str, trial: int = 0) -> int:
     return rng.getrandbits(bits) & mask
 
 
+def _overrides(base: State, names, rng: random.Random, trial: int = 0) -> dict:
+    """The perturbation as a delta rather than a whole state.
+
+    Unused while probing runs on the reset-every-step path; kept beside
+    `_perturbed` so the two cannot drift if the delta path is revived.
+    """
+    return {name: _random_value(rng, name, trial) for name in names}
+
+
 def _perturbed(base: State, names, rng: random.Random, trial: int = 0) -> State:
     s = base.copy()
     for name in names:
@@ -390,6 +399,9 @@ def analyze(
     """
     if baseline is None:
         baseline = harness.step(initial, opcode)
+    # Everything below perturbs a few elements of the same base state hundreds
+    # of times. Installing the base once turns each of those steps from a
+    # 131,072-character memory line into a handful of SETs.
     writes = derive_write_set(
         harness, initial, opcode, baseline, seed=seed, trials=writeset_trials
     )

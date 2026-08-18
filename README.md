@@ -59,8 +59,8 @@ silicon**.
 | Single-step harness over the model (upstream, in `powerpc-sail`) | **done** — exact write-sets, memory footprints, ~65k vectors/sec |
 | Generator — encoding models for all 206 encodings, boundary-value libraries, undefined-output map, read-set derivation with self-fuzz | **done** |
 | Portable C reference runner — the executable definition of the spec | **done** |
-| `smoke` tier | 320 vectors over 56 instructions; **not yet** the whole set, nor yet the minimized closure set it is meant to be |
-| Coverage closure loop | runs; the tier measures 30% of the model's instrumented locations |
+| `smoke` tier | **1154 vectors over all 206 encodings**; not yet the minimized closure set it is meant to be |
+| Coverage closure loop | runs; the tier measures **49.6%** of the model's 4331 instrumented locations |
 | `full` tier at SingleStepTests scale | not started |
 | `mmu/` and `model-choice/` families | format supports them; not yet generated |
 | Bare-metal hardware runner | not started — deliberately last |

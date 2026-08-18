@@ -58,6 +58,15 @@ CIA = WINDOW_BASE
 DATA_BASE = WINDOW_BASE + 0x1000
 DATA_SPAN = 0x8000
 
+# How much of the window to fill with data. The *window* stays 64 KiB -- that
+# is the format's declared `mem_window` and does not change -- but only the
+# part operands can reach needs distinguishable bytes in it, and the fill is
+# re-sent to the harness on every step as one enormous MEM line. Operands live
+# in DATA_BASE..DATA_BASE+DATA_SPAN with displacements under 256, so 40 KiB
+# covers everything reachable with room to spare, and filling the other 24 KiB
+# cost 1.5x the whole step rate for nothing (measured: 117 -> 180 steps/sec).
+FILL_SIZE = 0xA000
+
 # Real mode, supervisor, FP available: MSR[FP]=1 (bit 13), MSR[ME]=1 (bit 12).
 # IT/DT stay 0 -- core vectors run with translation off (the translation-off rule for core vectors in spec/RUNNING.md) -- and
 # EP stays 0 so exception vectors are the low ones a hardware runner can
@@ -124,13 +133,62 @@ def _gpr_pool(rng: random.Random) -> int:
     return rng.choice(_INT_CORNERS)
 
 
+# Operand fields that are *sources*. `rD`/`frD`/`crbD`/`crfD` is the
+# destination in every form that has one; a store's source is spelled
+# `rS`/`frS`, and `crfS`/`crbA`/`crbB` are the CR sources.
+_SOURCE_FIELDS = ("rA", "rB", "rS", "frA", "frB", "frC", "frS",
+                  "crbA", "crbB", "crfS", "crfs", "bi")
+
+
+def source_registers(inst, fields: dict) -> set[str]:
+    """Registers the encoding names as inputs -- always part of the read-set.
+
+    Probing samples, and a dependency that is only visible for a small
+    fraction of inputs is one it will usually miss. `divwu rD,rA,rB` is the
+    clean example: when the divisor is large the quotient is 0 for almost every
+    dividend, so perturbing the dividend changes nothing observable, probing
+    concludes it is not read, and the vector then fails whenever a runner's
+    randomization happens to pick a dividend that is large enough. That is the
+    same class of bug as `lscbx` reading XER[CMPB], and sampling harder does
+    not fix a class.
+
+    The encoding already knows the answer, so take it from there: a register
+    the instruction names as a source is read, whether or not perturbing it
+    happened to show. Over-approximating the read-set is always safe -- a
+    listed input that did not matter only makes the vector slightly larger.
+
+    `rA` is excluded for the "rA or 0" forms when it is r0, because there the
+    encoding means the literal zero rather than GPR0.
+    """
+    out: set[str] = set()
+    for f in inst.fields:
+        if f.name not in _SOURCE_FIELDS or f.name not in fields:
+            continue
+        n = fields[f.name]
+        if f.name == "rA" and n == 0 and "rA" in inst.ra_or_zero:
+            continue
+        if f.kind == "gpr":
+            out.add(f"gpr{n}")
+        elif f.kind == "fpr":
+            out.add(f"fpr{n}")
+        elif f.kind in ("crbit", "bi"):
+            # A CR *bit* index; the vocabulary's granularity is the 4-bit
+            # field that contains it. The CR-logical family reads two such
+            # bits and writes a third, and probing missed the sources for
+            # exactly the same reason it missed `divwu`'s dividend.
+            out.add(f"cr{n // 4}")
+        elif f.kind == "crf":
+            out.add(f"cr{n}")
+    return out
+
+
 def build_state(rng: random.Random, seed: int) -> State:
     """A fully-specified input state for one candidate."""
     s = State()
     # Filling the window is load-bearing, not decorative: a load from zeroed
     # memory returns the same value wherever it reads, which hides the
     # instruction's dependency on its base register from the prober.
-    fill_window(s, seed)
+    fill_window(s, seed, size=FILL_SIZE)
     s.set("cia", CIA)
     s.set("msr", MSR_CORE)
     for i in range(32):
@@ -350,6 +408,15 @@ def generate(
                    for acc in baseline.data_accesses()):
                 stats["out-of-window"] += 1
                 continue
+            # A data access may not overlap the four opcode bytes at `cia`.
+            # The runner places those itself (decision D1), so a vector that
+            # also stated them in `initial.mem` would be specifying the same
+            # bytes twice -- and `lswi r12,r11,0x1e` really does read them when
+            # a walking-bit operand lands exactly on the window base.
+            if any(acc.addr < CIA + 4 and CIA < acc.addr + acc.width
+                   for acc in baseline.data_accesses()):
+                stats["overlaps-opcode"] += 1
+                continue
             a = analyze(harness, initial, word, seed=seed + idx, baseline=baseline)
         except FootprintOverflow:
             # The footprint was truncated because the access ran far outside
@@ -390,7 +457,9 @@ def generate(
         else:
             asm = f".long 0x{word:08X}"
 
-        reads = a.reads | READ_SET_FLOOR.get(inst.mnemonic, set())
+        reads = (a.reads
+                 | READ_SET_FLOOR.get(inst.mnemonic, set())
+                 | source_registers(inst, field_values))
 
         # Outputs the architecture leaves undefined must not be asserted: the
         # model necessarily picks one legal answer, and a vector that pinned it
@@ -448,6 +517,7 @@ def _report(name: str, stats: Counter) -> None:
     line = f"{name}: {stats['emitted']}/{stats['candidates']}"
     for key, label in (
         ("out-of-window", "oow"),
+        ("overlaps-opcode", "opcode-overlap"),
         ("selffuzz-rejected", "REJECTED"),
         ("inconclusive-readset", "inconcl"),
         ("harness-error", "ERR"),
@@ -463,8 +533,8 @@ def _report(name: str, stats: Counter) -> None:
     # be quiet about.
     unaccounted = (
         stats["candidates"] - stats["emitted"]
-        - stats["out-of-window"] - stats["selffuzz-rejected"]
-        - stats["harness-error"]
+        - stats["out-of-window"] - stats["overlaps-opcode"]
+        - stats["selffuzz-rejected"] - stats["harness-error"]
     )
     if unaccounted:
         print(f"  WARNING: {unaccounted} candidate(s) dropped for an "

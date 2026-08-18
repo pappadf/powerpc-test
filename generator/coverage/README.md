@@ -36,27 +36,31 @@ Needs `powerpc-sail/build/ppc_p601_harness_cov` and
 
 ## Measured results
 
-Model revision `4ca53ef` (the pinned submodule), measured 2026-08-17.
+Model revision `7966de4` (the pinned submodule), measured against the shipped
+206-encoding tier.
 
-**The build instruments 4317 locations**: 306 function entries (`F`), 1190
-branches (`B`), 2821 branch targets (`T`). Branch targets are the arms — the coverage-closure design's "every guard in every execute clause, both arms" — so they are the
-strictest of the three and the one to watch.
+**The build instruments 4331 locations**: 320 function entries (`F`), 1190
+branches (`B`), 2821 branch targets (`T`). Branch targets are the arms — the
+closure design's "every guard in every execute clause, both arms" — and so the
+strictest of the three, and the one to watch.
 
 | run | candidates | kept online | after `minimize()` | F | B | T | total |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| `vectors/smoke/` replayed (328 vectors, 56 files) | 328 | 106 | **82** | 141/306 (46.08%) | 577/1190 (48.49%) | 579/2821 (20.52%) | **1297/4317 = 30.04%** |
-| `--generate --count 8` (all 187 instructions) | 1475 | 296 | **241** | 176/306 (57.52%) | 729/1190 (61.26%) | 1274/2821 (45.16%) | **2179/4317 = 50.47%** |
+| `vectors/smoke/` replayed (1154 vectors, 206 files) | 1154 | 276 | **240** | 177/320 (55.31%) | 722/1190 (60.67%) | 1247/2821 (44.20%) | **2146/4331 = 49.55%** |
+
+An earlier measurement of the 56-instruction tier reached 1297/4317 = 30.04%,
+which is what growing the tier to every encoding bought.
 
 Notes on those numbers, because they are easy to over-read:
 
-- The shipped smoke tier is **not yet** the minimized closure set the tier definitions in spec/FORMAT.md
-  says it should be. 82 of its 328 vectors carry all of its coverage; the other
-  246 add nothing *in branch terms* (they still carry directed data corners,
-  which branch coverage is blind to — the boundary-value rationale in generator/values/README.md — so this is not an argument
-  for deleting them).
-- Neither run saturated. The generated run ran out of candidates (8 per
-  instruction), it did not stop for lack of new coverage.
-- 138 of the 1475 generated candidates were rejected by the harness
+- The shipped smoke tier is **not yet** the minimized closure set the tier
+  definitions in spec/FORMAT.md say it should be. 240 of its 1154 vectors carry
+  all of its branch coverage; the other 914 add nothing *in branch terms* —
+  though they still carry directed data corners, which branch coverage is blind
+  to (the boundary-value rationale in generator/values/README.md), so this is
+  not an argument for deleting them.
+- The run did not saturate: it replayed a fixed tier and ran out of vectors, it
+  did not stop for lack of new coverage. 49.55% is a floor.
   (`memory-tracking-overflow`, i.e. an access far outside the test window).
   Rejected candidates are never credited with coverage.
 - A large part of the residue is unreachable by construction rather than
@@ -87,7 +91,7 @@ T 3, 0, "/opt/sail/.../lib/reverse_endianness.sail", 70, 9, 73, 3
 - `"file"` is **empty** for 884 records (705 of them uncovered by the smoke
   tier): Sail-synthesized bitfield accessors, `undefined_*`, `Mk_*` and mapping
   plumbing have no source location at all. They are real bitmap entries and are
-  counted in the 4317.
+  counted in the 4331.
 - Spans are *not* unique: several ids can share one. This is why every branch
   identifier in this package is `<kind><id>` (`B1057`, `T2413`) and never a
   span — keying on spans silently merges distinct obligations and inflates the

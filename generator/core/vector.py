@@ -126,7 +126,25 @@ def build_vector(
     out_regs.add("nia")
     out_regs.discard("cia")  # final.cia is tautological (FORMAT.md)
     final_json = _nest(out_regs, lambda n: result.final.regs.get(n, 0))
-    writes_mem = [(a.addr, a.width) for a in result.mem_writes()]
+
+    # Memory declared undefined must not also appear in `final.mem`. Stating a
+    # value and stating that no value is defined are contradictory, and the
+    # rule applies to byte ranges exactly as it does to registers -- `stfs`
+    # storing a result the architecture leaves undefined writes real bytes,
+    # but the vector must not assert them. Registers are filtered above via
+    # `out_regs`; this is the same filter for memory, which was missing.
+    undefined_ranges = []
+    for element in undefined:          # not `name`: that is the vector's name
+        m = MEM_ELEMENT_RE.match(element)
+        if m:
+            undefined_ranges.append((int(m.group(1), 16), int(m.group(2))))
+
+    def _is_undefined(addr: int, width: int) -> bool:
+        return any(addr < ua + uw and ua < addr + width
+                   for ua, uw in undefined_ranges)
+
+    writes_mem = [(a.addr, a.width) for a in result.mem_writes()
+                  if not _is_undefined(a.addr, a.width)]
     if writes_mem:
         final_json["mem"] = _mem_entries(result.final, writes_mem)
 

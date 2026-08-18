@@ -222,6 +222,113 @@ class Harness:
         return result
 
 
+    # --- fast path: a fixed base state, perturbed per step ------------------
+    #
+    # NOT YET USED BY THE GENERATOR, deliberately. Re-sending a filled 64 KiB
+    # window on every step costs ~13x the rest of the work (measured: 121
+    # steps/sec with the fill, 1548 without), and harness state persists across
+    # STEP, so sending it once is the obvious win. The catch is restoring what
+    # each step disturbs: a paired A/B test over 144 (opcode, perturbation)
+    # combinations found zero mismatches, but a full `analyze` run still drifts
+    # -- after several hundred probes a store reports its bytes as the base
+    # content, meaning a restore did not take effect. Until that is understood,
+    # probing stays on the slower path that resets every step, because a
+    # generator that is fast and subtly wrong is worth less than one that is
+    # slow and right. See TODO.md for what to investigate.
+
+    def set_base(self, initial: State) -> None:
+        """Install `initial` as the base state for later `step_from_base`.
+
+        The expensive part of a step is not the model, it is the command
+        stream: a filled 64 KiB test window is a 131,072-character `MEM` line,
+        and re-sending it every step costs ~13x the whole rest of the work
+        (measured: 121 steps/sec with the fill, 1548 without). Harness state
+        persists across `STEP` unless `RESET` is issued, so the window only has
+        to be sent once.
+        """
+        self._send("RESET")
+        for name, value in sorted(initial.regs.items()):
+            if name == "nia":
+                continue
+            self._send(f"SET {name} {format_value(name, value)}")
+        for addr, data in _coalesce(initial.mem):
+            self._send(f"MEM 0x{addr:08X} {data.hex().upper()}")
+        self._base = initial
+        # Cumulative since set_base, not per-step. Replacing them per step made
+        # restoration order-dependent: a location dirtied by step N and not
+        # touched by step N+1 stopped being tracked and kept its stale value
+        # for the rest of the run. Accumulating costs a few extra SET lines --
+        # the sets stay tiny -- and removes the whole class of ordering bug.
+        self._soiled_regs: set[str] = set()
+        self._soiled_mem: dict[int, int] = {}
+
+    def ensure_base(self, initial: State) -> None:
+        """Install `initial` as the base only if it is not already installed.
+
+        Lets each entry point be self-sufficient -- `derive_write_set` and
+        `self_fuzz` are called directly by tests as well as through
+        `analyze` -- without paying to reinstall the window when the caller
+        already did it.
+        """
+        if getattr(self, "_base", None) is not initial:
+            self.set_base(initial)
+
+    def step_from_base(self, overrides: dict[str, int], opcode: int) -> StepResult:
+        """Step the base state with `overrides` applied, without resending it.
+
+        Equivalent to `step(base | overrides, opcode)`, and asserted to be so
+        by `test_integration`. Correctness rests on restoring exactly what the
+        previous call disturbed -- the overrides it applied, plus whatever the
+        instruction itself wrote -- which the harness reports, so the restore
+        is a handful of lines rather than another 128 KB.
+        """
+        if getattr(self, "_base", None) is None:
+            raise HarnessError("step_from_base() before set_base()")
+        base = self._base
+
+        # Put back everything the previous step disturbed.
+        for name in sorted(self._soiled_regs):
+            self._send(f"SET {name} {format_value(name, base.regs.get(name, 0))}")
+        for addr, width in sorted(self._soiled_mem.items()):
+            data = base.read_bytes(addr, width)
+            self._send(f"MEM 0x{addr:08X} {data.hex().upper()}")
+
+        for name, value in sorted(overrides.items()):
+            if name == "nia":
+                continue
+            self._send(f"SET {name} {format_value(name, value)}")
+
+        # `SET cia` also sets NIA, and the instruction moves NIA, so cia must
+        # be re-asserted every step even when nothing overrode it.
+        self._send(f"SET cia 0x{base.regs.get('cia', 0):08X}")
+        self._send(f"OPCODE 0x{opcode:08X}")
+        self._send("STEP")
+        self.steps += 1
+        result = self._read_response()
+
+        # Same backfill as `step()`: `M` lines report only bytes that changed,
+        # so a store writing the value already present leaves `final` reading
+        # back as zero. Without this the delta path disagrees with the reset
+        # path on exactly those bytes.
+        for acc in result.mem_writes():
+            for off in range(acc.width):
+                addr = acc.addr + off
+                if addr not in result.final.mem:
+                    result.final.mem[addr] = base.mem.get(addr, 0)
+
+        self._soiled_regs |= set(overrides) | set(result.writes) | {"cia"}
+        for acc in result.mem_writes():
+            self._soiled_mem[acc.addr] = max(self._soiled_mem.get(acc.addr, 0),
+                                             acc.width)
+
+        if result.errors:
+            joined = "; ".join(result.errors)
+            if any("memory-tracking-overflow" in e for e in result.errors):
+                raise FootprintOverflow(joined)
+            raise HarnessError("harness reported errors: " + joined)
+        return result
+
+
 def _coalesce(mem: dict[int, int]) -> list[tuple[int, bytes]]:
     """Group a byte map into contiguous (address, bytes) runs."""
     if not mem:

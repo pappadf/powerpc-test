@@ -166,6 +166,26 @@ class TestVectorBuild(unittest.TestCase):
         self.assertEqual(v["undefined"], ["mq"])
         self.assertIn("mq", v["writes"])  # still reported as written
 
+    def test_name_survives_undefined_memory_entries(self):
+        """The vector's name must not be clobbered by the undefined list.
+
+        A loop variable named `name` once shadowed the parameter, so every
+        vector with an undefined element was emitted named after that element
+        -- `div` vectors all came out called "mq". The spec validator caught it
+        as a duplicate-name error, which is the wrong place to find a variable
+        shadowing bug.
+        """
+        initial, result = self._add_step()
+        result.writes.add("mq")
+        result.final.regs["mq"] = 0x1234
+        result.accesses.append(Access("write", 0x00100200, 4))
+        v = vector.build_vector("add. 0007", 0x7CA32215, "add.", initial, result,
+                                reads={"gpr3"},
+                                undefined=["mq", "mem:0x00100200+4"])
+        self.assertEqual(v["name"], "add. 0007")
+        # ...and the undefined range must not also be stated in final.mem.
+        self.assertEqual(v["final"].get("mem", []), [])
+
     def test_fetch_excluded_from_accesses(self):
         # Decision D1: the fetch is real but is not part of a core footprint.
         initial, result = self._add_step()

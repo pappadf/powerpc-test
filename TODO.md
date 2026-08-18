@@ -29,14 +29,14 @@ Ground rules that no change may break:
 
 What exists and is verified today:
 
-- **320 vectors across 56 instructions** in `vectors/smoke/`, every one with a
+- **1154 vectors across all 206 encodings** in `vectors/smoke/`, every one with a
   mechanically derived and self-fuzz-verified read-set, architecture-undefined
   outputs marked from the citation-backed map, and provenance naming the merged
   model commit `7966de4`.
 - **Round-trip green**: the C reference runner replays the whole tier through
   the Sail model, 6 randomized replays per vector across 4 seeds -- 1890
   executions per seed, zero failures -- plus an independent Python replayer at
-  3 further seeds, and 56/56 files valid against both the schema and
+  3 further seeds, and 206/206 files valid against both the schema and
   `spec/validate.py`.
 - **308 unit/integration tests** across `generator/{core,coverage,values,
   undefined,encodings}`, plus the runner's own C suite (~15,700 checks) and
@@ -112,24 +112,24 @@ What exists and is verified today:
       most valuable target and the most likely home of model bugs (the 601 scope in docs/DECISIONS.md).
 - [x] **M3.6 — the coverage loop runs end to end** (`generator/coverage/close.py`;
       `make minimize` re-runs set-cover from stored bitmaps with no harness).
-      Real numbers against model `4ca53ef`: the build instruments **4317
-      locations** (306 function entries, 1190 branches, 2821 branch targets).
+      Real numbers against model `7966de4`: the build instruments **4331
+      locations** (320 function entries, 1190 branches, 2821 branch targets).
 
       **The shipped smoke tier is not the minimized closure set the tier definitions in spec/FORMAT.md says
-      it is.** Replayed through the instrumented harness it covers 1297/4317 =
-      **30.0%**, and only 20.5% of branch *targets* -- the "both arms" metric
-      that matters most. 82 of its 328 vectors carry all of that coverage; the
-      other 246 are redundant on this metric. A larger generated run
-      (all 187 instructions, 1475 candidates) reaches 50.5% and keeps 241.
-      Neither run saturated: both ran out of candidates rather than stopping
-      for lack of new coverage, so 50.5% is a floor, not a ceiling.
+      it is.** Replayed through the instrumented harness the 206-encoding tier
+      covers 2146/4331 = **49.55%** (F 55.3%, B 60.7%, T 44.2% -- branch
+      *targets*, the "both arms" metric, remain the weakest). **240 of its
+      1154 vectors carry all of that coverage**; the other 914 are redundant on
+      this metric, which is the gap between what the tier is and what it is
+      meant to be. The run did not saturate -- it ran out of candidates rather
+      than stopping for lack of new coverage -- so 49.55% is a floor.
 
       `UNCOVERED.md` attributes 3020 uncovered locations to causes, with only
       9 branches left UNREVIEWED. The largest single cause is simply that 139
       instructions have no vectors in this tier -- which is M3.8, not a
       coverage-loop problem.
 - [ ] **M3.6a — close the gap the measurement exposed.** Raising the tier from
-      30% needs M3.8 (all 206 instructions) first, then directed FP operands
+      49.6% needs directed FP operands
       for the softfloat internals, then a run that actually saturates. Note
       that a "smoke tier" of 82 vectors carrying the same coverage as 328 is
       itself a finding: the tier should probably *be* the minimized set, per

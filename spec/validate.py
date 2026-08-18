@@ -436,6 +436,22 @@ def check_vector(rep, where, vec, prov, lenient):
             undef_mem.append((int(m.group(1), 16), int(m.group(2)),
                               f"{where}.undefined"))
 
+    # A byte range may not be stated in `final.mem` and declared undefined at
+    # the same time: a value and "no value is defined" are contradictory. The
+    # register form of this rule is checked above; the memory form was missing,
+    # and a generator emitted a contradictory `stfs` vector that every check
+    # here passed. The reference runner caught it, which is the right outcome
+    # but the wrong place -- a vector file should not need a runner to be
+    # judged well-formed.
+    for ua, un, _ in undef_mem:
+        for fa, fn, fsub in fin_mem:
+            if fa < ua + un and ua < fa + fn:
+                rep.err(f"{where}.undefined",
+                        f"0x{ua:08X}+{un} is declared undefined but "
+                        f"{fsub} states bytes at 0x{fa:08X}+{fn}; a value and "
+                        f"'no value is defined' are contradictory "
+                        f"(FORMAT.md 4.8)")
+
     for a, n, sub in ini_mem + fin_mem + undef_mem:
         if not in_window(a, n):
             rep.err(sub, f"0x{a:08X}+{n} lies outside the declared memory window")
