@@ -35,11 +35,9 @@ runs:
         fi
 
     - name: Install C build dependencies (gmp, zlib)
-      shell: bash
-      run: |
-        set -euo pipefail
-        sudo apt-get update -qq
-        sudo apt-get install -y -qq --no-install-recommends libgmp-dev zlib1g-dev
+      uses: ./.github/actions/apt-install
+      with:
+        packages: libgmp-dev zlib1g-dev
 
     - name: Restore cached Sail toolchain
       id: sail-cache

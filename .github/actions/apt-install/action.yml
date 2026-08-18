@@ -1,0 +1,69 @@
+name: apt-install
+description: >
+  Install Debian packages with bounded, retrying network access.
+
+  Exists because `sudo apt-get update` has no network timeout of its own: when
+  a mirror stops answering it blocks indefinitely, and with GitHub's default
+  360-minute job timeout a transient mirror fault becomes a six-hour job. That
+  happened -- two jobs sat on `apt-get update -qq` for 46 minutes and produced
+  not one line of output, while their sibling matrix job ran the identical step
+  in 22 seconds. A hang that cannot be told apart from slow progress is worse
+  than a plain failure, so every acquisition here is bounded and retried, and
+  callers additionally set `timeout-minutes` on the job.
+
+inputs:
+  packages:
+    description: Space-separated package names.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Install ${{ inputs.packages }}
+      shell: bash
+      env:
+        PACKAGES: ${{ inputs.packages }}
+      run: |
+        set -euo pipefail
+
+        # Acquire::*::Timeout bounds each connection, Acquire::Retries makes
+        # apt re-attempt internally, DPkg::Lock::Timeout waits for a lock held
+        # by the image's own background updater instead of failing outright.
+        opts=(-o Acquire::Retries=3
+              -o Acquire::http::Timeout=20
+              -o Acquire::https::Timeout=20
+              -o Acquire::ftp::Timeout=20
+              -o DPkg::Lock::Timeout=60)
+
+        # `sudo timeout`, not `timeout sudo`: timeout signals the process it
+        # started, and signalling sudo does not necessarily reach apt-get.
+        # Running timeout as root means the TERM lands on apt-get itself.
+        # `-k` follows up with KILL, so a process that ignores TERM -- which is
+        # the whole failure mode being defended against -- still goes away.
+        for attempt in 1 2 3; do
+          echo "--- apt-get update, attempt ${attempt}/3"
+          if sudo timeout -k 10 120 apt-get update -qq "${opts[@]}"; then
+            break
+          fi
+          if [ "${attempt}" = 3 ]; then
+            # Best-effort by design: the runner image ships these packages and
+            # usable lists, so a mirror fault should not fail the job here. If
+            # a package genuinely cannot be resolved, `install` below says so.
+            echo "--- update failed 3x; proceeding with existing package lists"
+          else
+            sleep 5
+          fi
+        done
+
+        for attempt in 1 2 3; do
+          echo "--- apt-get install, attempt ${attempt}/3"
+          # shellcheck disable=SC2086  # PACKAGES is a deliberate word list
+          if sudo timeout -k 10 300 apt-get install -y -qq --no-install-recommends \
+               "${opts[@]}" ${PACKAGES}; then
+            exit 0
+          fi
+          [ "${attempt}" = 3 ] || sleep 10
+        done
+
+        echo "::error::could not install: ${PACKAGES}" >&2
+        exit 1

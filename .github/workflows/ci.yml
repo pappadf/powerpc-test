@@ -41,6 +41,7 @@ jobs:
   lint:
     name: Lint (schema, python, size gate)
     runs-on: ubuntu-latest
+    timeout-minutes: 10  # observed 9s
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -82,6 +83,7 @@ jobs:
   runner-build:
     name: Reference runner builds warning-clean (${{ matrix.cc }})
     runs-on: ubuntu-latest
+    timeout-minutes: 15  # observed 22s
     strategy:
       fail-fast: false
       matrix:
@@ -90,10 +92,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Install build dependencies
-        run: |
-          set -euo pipefail
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq --no-install-recommends zlib1g-dev clang
+        uses: ./.github/actions/apt-install
+        with:
+          packages: zlib1g-dev clang
 
       - name: Build with -Werror
         env:
@@ -125,14 +126,14 @@ jobs:
   runner-dryrun:
     name: "Runner dry-run over the smoke tier (model-free — not CI 1)"
     runs-on: ubuntu-latest
+    timeout-minutes: 20  # observed 14s
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Install build dependencies
-        run: |
-          set -euo pipefail
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq --no-install-recommends zlib1g-dev
+        uses: ./.github/actions/apt-install
+        with:
+          packages: zlib1g-dev
 
       - name: Replay the smoke tier against itself, then prove faults are caught
         run: make dryrun SEED=0 REPLAYS=4
@@ -143,6 +144,7 @@ jobs:
   pin-hygiene:
     name: "CI 4 — submodule pin and provenance hygiene"
     runs-on: ubuntu-latest
+    timeout-minutes: 10  # observed 7s
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -178,6 +180,7 @@ jobs:
   build-model:
     name: Build model emulator + single-step harness
     runs-on: ubuntu-latest
+    timeout-minutes: 60  # observed 17s warm; a pointer bump rebuilds Sail cold
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -232,16 +235,16 @@ jobs:
     name: "CI 1 — round-trip: smoke tier through the model (100% required)"
     needs: build-model
     runs-on: ubuntu-latest
+    timeout-minutes: 30  # observed 15s
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           submodules: true
 
       - name: Install runtime and runner build dependencies
-        run: |
-          set -euo pipefail
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq --no-install-recommends libgmp-dev zlib1g-dev
+        uses: ./.github/actions/apt-install
+        with:
+          packages: libgmp-dev zlib1g-dev
 
       - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
@@ -280,16 +283,16 @@ jobs:
     name: "CI 2 — self-fuzz spot-check (randomized unlisted state)"
     needs: build-model
     runs-on: ubuntu-latest
+    timeout-minutes: 30  # observed 21s
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           submodules: true
 
       - name: Install runtime and runner build dependencies
-        run: |
-          set -euo pipefail
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq --no-install-recommends libgmp-dev zlib1g-dev
+        uses: ./.github/actions/apt-install
+        with:
+          packages: libgmp-dev zlib1g-dev
 
       - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
@@ -339,6 +342,7 @@ jobs:
       - round-trip
       - self-fuzz
     runs-on: ubuntu-latest
+    timeout-minutes: 10  # observed 4s
     steps:
       - name: Fail if any check failed
         env:
