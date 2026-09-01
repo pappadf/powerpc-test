@@ -53,30 +53,83 @@ from .sailparse import (
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 MODEL_DIR = REPO_ROOT / "powerpc-sail" / "model"
-TABLE_PATH = Path(__file__).resolve().parent / "tables" / "encodings.json"
+TABLES_DIR = Path(__file__).resolve().parent / "tables"
 
-#: Files contributing ``encdec`` clauses, in the model's own build order.
-INSTRUCTION_FILES = [
+#: The core whose table lives at the unsuffixed path, for compatibility with
+#: everything written before the model covered more than one.
+DEFAULT_CORE = "p601"
+
+#: The cores the pinned model can be built for.  Must match CORES in the
+#: submodule's Makefile.
+CORES = ("p601", "p603", "p604", "p604e", "p750")
+
+
+def table_path(core: str = DEFAULT_CORE) -> Path:
+    """Where one core's committed table lives."""
+    if core == DEFAULT_CORE:
+        return TABLES_DIR / "encodings.json"
+    return TABLES_DIR / f"encodings-{core}.json"
+
+
+#: Kept as a module-level name because importers use it.
+TABLE_PATH = table_path()
+
+#: Architecture-common files contributing ``encdec`` clauses, in the model's
+#: own build order (the submodule's Makefile is the definition of that order).
+COMMON_INSTRUCTION_FILES = [
     "ppc_insts_int.sail",
     "ppc_insts_loadstore.sail",
     "ppc_insts_branch.sail",
     "ppc_insts_fp.sail",
     "ppc_insts_system.sail",
     "ppc_insts_cache.sail",
-    "cores/p601/p601_insts_power.sail",
 ]
 
-#: Files contributing ``assembly`` clauses and the helper mappings they use.
-ASSEMBLY_FILES = [
-    "ppc_assembly.sail",
-    "cores/p601/p601_assembly.sail",
-]
+#: What each core adds, again in build order.  The 601 implements the core
+#: interface alone; the other four share cores/common/ before their own files,
+#: which is why the shared entries come first.
+CORE_INSTRUCTION_FILES = {
+    "p601":  ["cores/p601/p601_insts_power.sail"],
+    "p603":  ["cores/common/ppc32_insts.sail", "cores/p603/p603_insts.sail"],
+    "p604":  ["cores/common/ppc32_insts.sail"],
+    "p604e": ["cores/common/ppc32_insts.sail"],
+    "p750":  ["cores/common/ppc32_insts.sail"],
+}
 
-#: Files contributing SPR map clauses.
-SPR_FILES = [
-    "ppc_sprs.sail",
-    "cores/p601/p601_sprs.sail",
-]
+CORE_ASSEMBLY_FILES = {
+    "p601":  ["cores/p601/p601_assembly.sail"],
+    "p603":  ["cores/common/ppc32_assembly.sail", "cores/p603/p603_assembly.sail"],
+    "p604":  ["cores/common/ppc32_assembly.sail"],
+    "p604e": ["cores/common/ppc32_assembly.sail"],
+    "p750":  ["cores/common/ppc32_assembly.sail"],
+}
+
+CORE_SPR_FILES = {
+    "p601":  ["cores/p601/p601_sprs.sail"],
+    "p603":  ["cores/common/ppc32_sprs.sail", "cores/p603/p603_sprs.sail"],
+    "p604":  ["cores/common/ppc32_sprs.sail", "cores/p604/p604_sprs.sail",
+              "cores/common/ppc32_dabr.sail"],
+    "p604e": ["cores/common/ppc32_sprs.sail", "cores/p604e/p604e_sprs.sail",
+              "cores/common/ppc32_dabr.sail"],
+    "p750":  ["cores/common/ppc32_sprs.sail", "cores/p750/p750_sprs.sail",
+              "cores/common/ppc32_dabr.sail"],
+}
+
+
+def source_files(core: str = DEFAULT_CORE) -> tuple[list[str], list[str], list[str]]:
+    """The (instruction, assembly, SPR) file lists for one core."""
+    if core not in CORES:
+        raise ValueError(f"unknown core {core!r}; known: {', '.join(CORES)}")
+    return (
+        COMMON_INSTRUCTION_FILES + CORE_INSTRUCTION_FILES[core],
+        ["ppc_assembly.sail"] + CORE_ASSEMBLY_FILES[core],
+        ["ppc_sprs.sail"] + CORE_SPR_FILES[core],
+    )
+
+
+#: The 601's lists, kept as module-level names for importers that predate the
+#: multi-core split.
+INSTRUCTION_FILES, ASSEMBLY_FILES, SPR_FILES = source_files(DEFAULT_CORE)
 
 #: The decoder fallback, which is not an instruction.
 FALLBACK_CTOR = "ILLEGAL"
@@ -199,7 +252,11 @@ def sources_dirty(rels: list[str]) -> bool | None:
 # --------------------------------------------------------------------------
 
 class Extractor:
-    def __init__(self) -> None:
+    def __init__(self, core: str = DEFAULT_CORE) -> None:
+        self.core = core
+        (self.instruction_files,
+         self.assembly_files,
+         self.spr_files) = source_files(core)
         self.encdec: list[tuple[Clause, str, list[str], list]] = []
         self.assembly: dict[str, tuple[Clause, list[str], list]] = {}
         self.helpers: dict[str, sailparse.HelperMapping] = {}
@@ -212,7 +269,7 @@ class Extractor:
 
     def load(self) -> None:
         n_encdec = 0
-        for rel in INSTRUCTION_FILES:
+        for rel in self.instruction_files:
             src, name = _read(rel)
             n_encdec += sailparse.count_occurrences(src, "mapping clause encdec")
             for clause in sailparse.encdec_clauses(src, name):
@@ -228,7 +285,7 @@ class Extractor:
         self.stats["encdec_clauses"] = len(self.encdec)
 
         n_asm = 0
-        for rel in ASSEMBLY_FILES:
+        for rel in self.assembly_files:
             src, name = _read(rel)
             n_asm += sailparse.count_occurrences(src, "mapping clause assembly")
             self.helpers.update(sailparse.parse_helper_mappings(src, name))
@@ -248,7 +305,7 @@ class Extractor:
             )
         self.stats["assembly_clauses"] = len(self.assembly)
 
-        for rel in SPR_FILES:
+        for rel in self.spr_files:
             src, _ = _read(rel)
             r, w = sailparse.parse_spr_clauses(src)
             self.spr_read |= r
@@ -318,9 +375,11 @@ class Extractor:
                 "generated_by": "generator/encodings/extract.py",
                 "model_repo": "powerpc-sail",
                 "model_commit": model_commit(),
+                "core": self.core,
                 "model_sources_dirty": sources_dirty(
-                    INSTRUCTION_FILES + ASSEMBLY_FILES + SPR_FILES),
-                "sources": INSTRUCTION_FILES + ASSEMBLY_FILES + SPR_FILES,
+                    self.instruction_files + self.assembly_files + self.spr_files),
+                "sources": (self.instruction_files + self.assembly_files
+                            + self.spr_files),
                 "encdec_clauses": self.stats["encdec_clauses"],
                 "assembly_clauses": self.stats["assembly_clauses"],
                 "instruction_count": len(instructions),
@@ -568,8 +627,8 @@ def check_unique_decode(table: dict) -> list[str]:
 # CLI
 # --------------------------------------------------------------------------
 
-def build_table() -> dict:
-    ex = Extractor()
+def build_table(core: str = DEFAULT_CORE) -> dict:
+    ex = Extractor(core)
     ex.load()
     return ex.build()
 
@@ -578,10 +637,27 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--check", action="store_true",
                     help="fail if the committed table differs from the model")
-    ap.add_argument("-o", "--out", type=Path, default=TABLE_PATH)
+    ap.add_argument("--core", choices=CORES, default=DEFAULT_CORE,
+                    help="which core's instruction set to extract "
+                         f"(default {DEFAULT_CORE})")
+    ap.add_argument("--all-cores", action="store_true",
+                    help="extract (or check) every core's table in turn")
+    ap.add_argument("-o", "--out", type=Path, default=None)
     args = ap.parse_args(argv)
 
-    table = build_table()
+    if args.all_cores:
+        if args.out is not None:
+            print("--out cannot be combined with --all-cores", file=sys.stderr)
+            return 1
+        rc = 0
+        for core in CORES:
+            rc |= _one(core, table_path(core), args.check)
+        return rc
+    return _one(args.core, args.out or table_path(args.core), args.check)
+
+
+def _one(core: str, out: Path, check: bool) -> int:
+    table = build_table(core)
     problems = selfcheck(table) + check_unique_decode(table)
     if problems:
         for p in problems:
@@ -590,26 +666,26 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     text = json.dumps(table, indent=1, sort_keys=False) + "\n"
-    if args.check:
-        if not args.out.exists():
-            print(f"{args.out} does not exist", file=sys.stderr)
+    if check:
+        if not out.exists():
+            print(f"{out} does not exist", file=sys.stderr)
             return 1
-        if args.out.read_text() != text:
+        if out.read_text() != text:
             print(
-                f"{args.out} is stale — re-run "
-                f"'python3 -m generator.encodings.extract'",
+                f"{out} is stale — re-run "
+                f"'python3 -m generator.encodings.extract --core {core}'",
                 file=sys.stderr,
             )
             return 1
-        print(f"{args.out} is up to date "
-              f"({table['meta']['instruction_count']} instructions)")
+        print(f"{out} is up to date "
+              f"({table['meta']['instruction_count']} instructions, {core})")
         return 0
 
-    args.out.parent.mkdir(parents=True, exist_ok=True)
-    args.out.write_text(text)
-    print(f"wrote {args.out}: {table['meta']['instruction_count']} instructions "
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(text)
+    print(f"wrote {out}: {table['meta']['instruction_count']} instructions "
           f"from {table['meta']['encdec_clauses']} encdec clauses "
-          f"(model {str(table['meta']['model_commit'])[:12]})")
+          f"({core}, model {str(table['meta']['model_commit'])[:12]})")
     return 0
 
 

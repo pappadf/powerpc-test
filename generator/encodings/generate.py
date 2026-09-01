@@ -148,6 +148,8 @@ def field_domain(inst: Instruction, f: Field, table: EncodingTable) -> range | t
         return tuple(sorted(fieldkinds.VALID_BO))
     if f.kind == "spr":
         return tuple(sorted(spr_field(n) for n in _spr_numbers(inst, table)))
+    if f.kind == "tbr":
+        return tuple(sorted(spr_field(n) for n in TBR_NUMBERS))
     return range(f.max + 1)
 
 
@@ -211,9 +213,20 @@ def _spr_numbers(inst: Instruction, table: EncodingTable) -> list[int]:
     return table.spr_writable
 
 
+#: The only TBR numbers ``mftb`` defines: 268 is TBL and 269 is TBU
+#: (MPC750UM Table 2-48 note 2).  The field is encoded like an SPR field, so
+#: spr_field/spr_number convert both.  Every other value is unimplemented and
+#: no-ops in the model, which is why the domain is these two rather than the
+#: readable-SPR set: an ``mftb`` naming SPR 22 is not a decrementer read.
+TBR_NUMBERS = (268, 269)
+
+
 #: SPR numbers whose value moves on its own; vectors reading or writing them
 #: need the ``timing`` flag of the hidden- and timing-state rules in spec/FORMAT.md.
-_TIMING_SPRS = frozenset({4, 5, 6, 20, 21, 22})
+#: 4/5/6 and 20/21 are the 601's RTC and its user-readable decrementer;
+#: 22 is the decrementer on every core; 268/269 and 284/285 are the time base
+#: read and write numbers on the four post-601 cores.
+_TIMING_SPRS = frozenset({4, 5, 6, 20, 21, 22, 268, 269, 284, 285})
 
 
 # --------------------------------------------------------------------------
@@ -244,6 +257,13 @@ def invalid_field_values(inst: Instruction, f: Field,
     elif f.kind == "sc_lo":
         for v in (0x0000, 0x0001, 0x0003, 0x0006, 0xFFFF):
             out.append((v, "invalid:sc-lo"))
+    elif f.kind == "tbr":
+        # Everything outside the two defined TBRs, including SPR numbers that
+        # ARE readable through mfspr -- 22 (the decrementer) most pointedly,
+        # since routing it through mftb would be a privilege escape.
+        for n in (0, 1, 8, 9, 22, 267, 270, 284, 285, 1023):
+            if n not in TBR_NUMBERS:
+                out.append((spr_field(n), "invalid:tbr"))
     elif f.kind == "spr":
         implemented = set(_spr_numbers(inst, table))
         # a spread of unimplemented numbers, including the ones the 601
@@ -281,7 +301,7 @@ def _semantic_tags(inst: Instruction, values: dict[str, int],
         if values.get(name) == 0:
             tags.add("ra0")
     for f in inst.fields:
-        if f.kind == "spr":
+        if f.kind in ("spr", "tbr"):
             n = spr_number(values[f.name])
             tags.add(f"spr:{n}")
             if n in _TIMING_SPRS:

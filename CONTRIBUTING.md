@@ -134,15 +134,23 @@ both places.
 
 | Name | Value | Fixed by |
 |---|---|---|
-| Model emulator | `powerpc-sail/build/ppc_p601` | submodule Makefile |
-| Single-step harness | `powerpc-sail/build/ppc_p601_harness` | DECISIONS §4 |
-| Harness build target | `make -C powerpc-sail harness` | this Makefile's `harness` |
+| Core selection | `CORE` (default `p601`; one of `p601 p603 p604 p604e p750`) | top-level Makefile, and the submodule's |
+| Model emulator | `powerpc-sail/build/ppc_$(CORE)` | submodule Makefile |
+| Single-step harness | `powerpc-sail/build/ppc_$(CORE)_harness` | DECISIONS §4 |
+| Harness build target | `make -C powerpc-sail harness CORE=$(CORE)` | this Makefile's `harness` |
 | Harness wire protocol | line-oriented stdin/stdout, batch | DECISIONS §4.1–4.3 |
 | Reference runner binary | `RUNNER_BIN` (default `runners/reference/ppc-runner`) | top-level Makefile |
 | Runner build knobs | `CC` and `CFLAGS` declared `?=`, overridable | CI's `runner-build` job |
 | Runner invocation | `$(RUNNER_BIN) --harness <path> --seed <n> --replays <n> <tier-dir>` | `RUNNER_FLAGS` |
 | Generator entry point | `GENERATOR` (default `generator/generate.py`) | top-level Makefile |
 | Generator invocation | `--tier <name> --out <dir> --seed <n>` | `GENERATE_CMD` |
+
+`CORE` runs through everything. The model builds one core at a time and names
+every artefact after it, the architected state vocabulary differs per core
+(DECISIONS §3), and a vector file records the core it came from in
+`provenance.model.core`. Generating vectors for one core and replaying them
+against another is not a supported operation and the runner should not be
+asked to do it.
 
 Every one of these is a `?=` variable in the top-level `Makefile`: if your
 component names something differently, either match the default or change the

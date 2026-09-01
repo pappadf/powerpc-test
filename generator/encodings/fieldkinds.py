@@ -33,6 +33,8 @@ Kinds
 ``fm``       8-bit FPSCR field mask (mtfsf)
 ``crm``      8-bit CR field mask (mtcrf)
 ``spr``      10-bit SPR field, halves swapped relative to the SPR number
+``tbr``      10-bit TBR field of ``mftb``, encoded like ``spr`` but with only
+             two defined values (268 = TBL, 269 = TBU)
 ``sc_lo``    16-bit low half of ``sc``; only 0x0002 is a defined encoding
 ``flag``     1-bit mnemonic-selecting flag (Rc, OE, AA, LK)
 ``lbit``     1-bit compare-mode bit ``L``; only 0 is defined on a 32-bit 601
@@ -91,6 +93,13 @@ FIELD_KINDS: dict[str, str] = {
     "fm": "fm",
     "crm": "crm",
     "sprf": "spr",
+    # mftb's TBR field.  Encoded exactly as the SPR field is -- two 5-bit
+    # halves, low-order first -- and un-swizzled by the same
+    # sprno_of_field (powerpc-sail model/ppc_insts_system.sail), but a
+    # DISTINCT kind because the value space is not the SPR space: only
+    # TBR 268 (TBL) and 269 (TBU) exist, so a generator that picked an
+    # arbitrary SPR number here would produce mostly no-ops.
+    "tbrf": "tbr",
     # single-bit mnemonic selectors and mode bits
     "aa": "flag",
     "lk": "flag",
@@ -123,6 +132,7 @@ EXPECTED_WIDTHS: dict[str, int | None] = {
     "fm": 8,
     "crm": 8,
     "spr": 10,
+    "tbr": 10,
     "sc_lo": 16,
     "flag": 1,
     "lbit": 1,

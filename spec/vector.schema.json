@@ -74,9 +74,9 @@
     },
 
     "flatname": {
-      "description": "Flat state-element name from FORMAT.md section 3.1. Closed vocabulary.",
+      "description": "Flat state-element name from FORMAT.md section 3.1. The alternation is the UNION over every core, because JSON Schema cannot select a vocabulary from a value in another subtree (provenance.model.core); spec/validate.py enforces the per-core subset and rejects, for example, l2cr in a p601 file.",
       "type": "string",
-      "pattern": "^(gpr(0|[1-9]|[12][0-9]|3[01])|fpr(0|[1-9]|[12][0-9]|3[01])|cr[0-7]|xer\\.(so|ov|ca|cmpb|bc)|fpscr\\.(fx|fex|vx|ox|ux|zx|xx|vxsnan|vxisi|vxidi|vxzdz|vximz|vxvc|fr|fi|fprf|vxcvi|ve|oe|ue|ze|xe|rn)|cia|nia|lr|ctr|msr|srr0|srr1|dar|dsisr|sprg[0-3]|dec|rtcu|rtcl|sdr1|ear|sr(0|[1-9]|1[0-5])|batu[0-3]|batl[0-3]|mq|hid0|hid1|iabr|dabr|pir|reservation|mem:0x[0-9A-F]{8}\\+[1-9][0-9]*)$"
+      "pattern": "^(gpr(0|[1-9]|[12][0-9]|3[01])|fpr(0|[1-9]|[12][0-9]|3[01])|cr[0-7]|xer\\.(so|ov|ca|cmpb|bc)|fpscr\\.(fx|fex|vx|ox|ux|zx|xx|vxsnan|vxisi|vxidi|vxzdz|vximz|vxvc|fr|fi|fprf|vxcvi|ve|oe|ue|ze|xe|rn)|cia|nia|lr|ctr|msr|srr0|srr1|dar|dsisr|sprg[0-3]|dec|rtcu|rtcl|sdr1|ear|sr(0|[1-9]|1[0-5])|batu[0-3]|batl[0-3]|ibatu[0-3]|ibatl[0-3]|dbatu[0-3]|dbatl[0-3]|mq|tbu|tbl|hid0|hid1|iabr|dabr|pir|dmiss|imiss|dcmp|icmp|hash1|hash2|rpa|mmcr0|mmcr1|pmc1|pmc2|pmc3|pmc4|sia|sda|l2cr|thrm1|thrm2|thrm3|ictc|reservation|mem:0x[0-9A-F]{8}\\+[1-9][0-9]*)$"
     },
     "flatnamelist": {
       "type": "array",
@@ -108,7 +108,11 @@
           "additionalProperties": false,
           "properties": {
             "repo": { "const": "powerpc-sail" },
-            "commit": { "type": "string", "pattern": "^[0-9a-f]{40}$" }
+            "commit": { "type": "string", "pattern": "^[0-9a-f]{40}$" },
+            "core": {
+              "description": "Which core of the model produced the vectors. A vector is only meaningful against the core it came from: the state vocabulary, the implemented MSR bits and the exception vector table all differ. OPTIONAL, and absence means p601 — every file released before the model covered more than one core is a 601 file. Producers SHOULD emit it.",
+              "enum": ["p601", "p603", "p604", "p604e", "p750"]
+            }
           }
         },
         "seed": { "$ref": "#/$defs/hex" },
@@ -248,11 +252,53 @@
           "additionalProperties": false,
           "patternProperties": { "^[0-3]$": { "$ref": "#/$defs/hex32" } }
         },
+        "ibatu": {
+          "type": "object",
+          "additionalProperties": false,
+          "patternProperties": { "^[0-3]$": { "$ref": "#/$defs/hex32" } }
+        },
+        "ibatl": {
+          "type": "object",
+          "additionalProperties": false,
+          "patternProperties": { "^[0-3]$": { "$ref": "#/$defs/hex32" } }
+        },
+        "dbatu": {
+          "type": "object",
+          "additionalProperties": false,
+          "patternProperties": { "^[0-3]$": { "$ref": "#/$defs/hex32" } }
+        },
+        "dbatl": {
+          "type": "object",
+          "additionalProperties": false,
+          "patternProperties": { "^[0-3]$": { "$ref": "#/$defs/hex32" } }
+        },
+        "tbu":  { "$ref": "#/$defs/hex32" },
+        "tbl":  { "$ref": "#/$defs/hex32" },
         "mq":   { "$ref": "#/$defs/hex32" },
         "hid0": { "$ref": "#/$defs/hex32" },
         "hid1": { "$ref": "#/$defs/hex32" },
         "iabr": { "$ref": "#/$defs/hex32" },
         "dabr": { "$ref": "#/$defs/hex32" },
+        "dmiss": { "$ref": "#/$defs/hex32" },
+        "imiss": { "$ref": "#/$defs/hex32" },
+        "dcmp":  { "$ref": "#/$defs/hex32" },
+        "icmp":  { "$ref": "#/$defs/hex32" },
+        "hash1": { "$ref": "#/$defs/hex32" },
+        "hash2": { "$ref": "#/$defs/hex32" },
+        "rpa":   { "$ref": "#/$defs/hex32" },
+        "mmcr0": { "$ref": "#/$defs/hex32" },
+        "mmcr1": { "$ref": "#/$defs/hex32" },
+        "pmc1":  { "$ref": "#/$defs/hex32" },
+        "pmc2":  { "$ref": "#/$defs/hex32" },
+        "pmc3":  { "$ref": "#/$defs/hex32" },
+        "pmc4":  { "$ref": "#/$defs/hex32" },
+        "sia":   { "$ref": "#/$defs/hex32" },
+        "sda":   { "$ref": "#/$defs/hex32" },
+        "l2cr":  { "$ref": "#/$defs/hex32" },
+        "thrm1": { "$ref": "#/$defs/hex32" },
+        "thrm2": { "$ref": "#/$defs/hex32" },
+        "thrm3": { "$ref": "#/$defs/hex32" },
+        "ictc":  { "$ref": "#/$defs/hex32" },
         "pir":  { "$ref": "#/$defs/hex32" },
         "reservation": {
           "description": "The lwarx/stwcx. reservation. NO addr key in v1: the 601's conditional store succeeds on the flag alone, so the reserved address is not observable from a single processor (FORMAT.md section 3.4).",

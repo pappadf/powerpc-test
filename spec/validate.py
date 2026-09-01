@@ -37,23 +37,89 @@ FORMAT_MAJOR = 1
 # The closed vocabulary (FORMAT.md section 3 / DECISIONS.md section 3).
 # --------------------------------------------------------------------------
 
-# name -> width in bits, for the plain 32-bit scalar keys
-SCALAR32 = [
+# THE VOCABULARY IS PER-CORE, because the state is.  Everything the 32-bit
+# PowerPC architecture defines is common to all five cores the oracle models;
+# what differs is the implementation-specific tail -- the 601's MQ, RTC and
+# single unified BAT array against the later cores' time base, split
+# IBAT/DBAT arrays and their own HID, breakpoint, performance monitor and
+# thermal registers.  A vector is only meaningful against the core it was
+# generated from, which is why provenance.model.core names it; see core_of().
+#
+# Keep in step with generator/core/state.py, which is the generator's copy of
+# the same vocabulary, and with powerpc-sail c/harness.c, which is what the
+# harness will actually name.
+
+# name -> width in bits, for the plain 32-bit scalar keys, common to all cores
+SCALAR32_COMMON = [
     "cia", "nia", "lr", "ctr", "msr", "srr0", "srr1", "dar", "dsisr",
-    "dec", "rtcu", "rtcl", "sdr1", "ear",
-    "mq", "hid0", "hid1", "iabr", "dabr", "pir",
+    "dec", "sdr1", "ear",
 ]
 
-# key -> (max index, width in bits)
-INDEXED = {
+# The implementation-specific scalar tail, per core.
+SCALAR32_CORE = {
+    "p601": ["rtcu", "rtcl", "mq", "hid0", "hid1", "iabr", "dabr", "pir"],
+    "p603": ["tbu", "tbl", "hid0", "iabr", "hid1",
+             "dmiss", "imiss", "dcmp", "icmp", "hash1", "hash2", "rpa"],
+    "p604": ["tbu", "tbl", "hid0", "iabr", "dabr", "pir",
+             "mmcr0", "pmc1", "pmc2", "sia", "sda"],
+    "p604e": ["tbu", "tbl", "hid0", "iabr", "dabr", "hid1", "pir",
+              "mmcr0", "mmcr1", "pmc1", "pmc2", "pmc3", "pmc4", "sia", "sda"],
+    "p750": ["tbu", "tbl", "hid0", "iabr", "dabr", "hid1",
+             "mmcr0", "mmcr1", "pmc1", "pmc2", "pmc3", "pmc4", "sia",
+             "l2cr", "thrm1", "thrm2", "thrm3", "ictc"],
+}
+
+# key -> (max index, width in bits), common to all cores
+INDEXED_COMMON = {
     "gpr": (31, 32),
     "fpr": (31, 64),
     "cr": (7, 4),
     "sprg": (3, 32),
     "sr": (15, 32),
-    "batu": (3, 32),
-    "batl": (3, 32),
 }
+
+# The BAT arrays: ONE unified array on the 601, split instruction and data
+# arrays on every later core (MPCFPE32B section 7.5 against MPC601UM 6.7).
+INDEXED_CORE = {
+    "p601": {"batu": (3, 32), "batl": (3, 32)},
+    "_ppc32": {"ibatu": (3, 32), "ibatl": (3, 32),
+               "dbatu": (3, 32), "dbatl": (3, 32)},
+}
+
+CORES = tuple(SCALAR32_CORE)
+
+#: The core a file is taken to describe when provenance does not say.  Vectors
+#: released before provenance.model.core existed are all 601 vectors, and the
+#: field stays optional so that they keep validating.
+DEFAULT_CORE = "p601"
+
+
+def _scalars(core):
+    return SCALAR32_COMMON + SCALAR32_CORE[core]
+
+
+def _indexed(core):
+    d = dict(INDEXED_COMMON)
+    d.update(INDEXED_CORE["p601" if core == "p601" else "_ppc32"])
+    return d
+
+
+def core_of(prov):
+    """Which core a vector file describes, from its provenance."""
+    if isinstance(prov, dict):
+        model = prov.get("model")
+        if isinstance(model, dict):
+            c = model.get("core")
+            if isinstance(c, str) and c in SCALAR32_CORE:
+                return c
+    return DEFAULT_CORE
+
+
+# The 601's tables, kept under the original names: they are what the
+# module-level derived constants below are built from, and the 601 remains the
+# default core.
+SCALAR32 = _scalars(DEFAULT_CORE)
+INDEXED = _indexed(DEFAULT_CORE)
 
 XER_FIELDS = {"so": 1, "ov": 1, "ca": 1, "cmpb": 8, "bc": 7}
 
@@ -64,7 +130,12 @@ FPSCR_FIELDS = {
     "ve": 1, "oe": 1, "ue": 1, "ze": 1, "xe": 1, "rn": 2,
 }
 
-STATE_KEYS = set(SCALAR32) | set(INDEXED) | {"xer", "fpscr", "reservation", "mem"}
+def state_keys(core=DEFAULT_CORE):
+    return (set(_scalars(core)) | set(_indexed(core))
+            | {"xer", "fpscr", "reservation", "mem"})
+
+
+STATE_KEYS = state_keys(DEFAULT_CORE)
 
 VECTOR_KEYS_REQUIRED = {"name", "opcode", "initial", "final",
                         "undefined", "exception", "flags"}
@@ -80,34 +151,66 @@ EXC_KEYS = {"vector", "srr0", "srr1", "dar", "dsisr", "msr_after"}
 
 # Canonical ordering of the flat vocabulary, used for deterministic reporting
 # and mirrored by RUNNING.md section 10.
-FLAT_ORDER = (
-    [f"gpr{i}" for i in range(32)]
-    + [f"fpr{i}" for i in range(32)]
-    + [f"cr{i}" for i in range(8)]
-    + [f"xer.{f}" for f in ("so", "ov", "ca", "cmpb", "bc")]
-    + [f"fpscr.{f}" for f in FPSCR_FIELDS]
-    + ["cia", "nia", "lr", "ctr", "msr", "srr0", "srr1", "dar", "dsisr"]
-    + [f"sprg{i}" for i in range(4)]
-    + ["dec", "rtcu", "rtcl", "sdr1", "ear"]
-    + [f"sr{i}" for i in range(16)]
-    + [f"batu{i}" for i in range(4)]
-    + [f"batl{i}" for i in range(4)]
-    + ["mq", "hid0", "hid1", "iabr", "dabr", "pir", "reservation"]
-)
+def flat_order(core=DEFAULT_CORE):
+    """Canonical ordering of one core's flat vocabulary."""
+    bats = ([f"{p}{i}" for p in ("batu", "batl") for i in range(4)]
+            if core == "p601"
+            else [f"{p}{i}"
+                  for p in ("ibatu", "ibatl", "dbatu", "dbatl")
+                  for i in range(4)])
+    return (
+        [f"gpr{i}" for i in range(32)]
+        + [f"fpr{i}" for i in range(32)]
+        + [f"cr{i}" for i in range(8)]
+        + [f"xer.{f}" for f in ("so", "ov", "ca", "cmpb", "bc")]
+        + [f"fpscr.{f}" for f in FPSCR_FIELDS]
+        + ["cia", "nia", "lr", "ctr", "msr", "srr0", "srr1", "dar", "dsisr"]
+        + [f"sprg{i}" for i in range(4)]
+        + ["dec", "sdr1", "ear"]
+        + [f"sr{i}" for i in range(16)]
+        + bats
+        + SCALAR32_CORE[core]
+        + ["reservation"]
+    )
+
+
+FLAT_ORDER = flat_order(DEFAULT_CORE)
 FLAT_SET = set(FLAT_ORDER)
 
 MEM_FLAT_RE = re.compile(r"^mem:0x([0-9A-Fa-f_]{1,16})\+([1-9][0-9]*)$")
 
-MSR_IMPLEMENTED = 0x0000FD70
+# Which MSR bits each core implements (core_msr_implemented in
+# powerpc-sail model/cores/*/): the 601 has no POW, TGPR, ILE, BE, PM, RI or
+# LE; the 603 adds all but PM; the 604, 604e and 750 add all but TGPR.
+MSR_IMPLEMENTED_BY_CORE = {
+    "p601":  0x0000FD70,
+    "p603":  0x0007FF73,
+    "p604":  0x0005FF77,
+    "p604e": 0x0005FF77,
+    "p750":  0x0005FF77,
+}
+MSR_IMPLEMENTED = MSR_IMPLEMENTED_BY_CORE[DEFAULT_CORE]
 MSR_IT = 1 << 5
 MSR_DT = 1 << 4
 MSR_EP = 1 << 6
 
 RESERVED_LOW = (0x00000000, 0x00002FFF)   # exception vector page(s)
 
-# The 601's implemented exception vector offsets (p601_core.sail).
-EXC_OFFSETS = {0x00100, 0x00200, 0x00300, 0x00400, 0x00500, 0x00600,
-               0x00700, 0x00800, 0x00900, 0x00A00, 0x00C00, 0x02000}
+# Each core's implemented exception vector offsets (core_exception_vector in
+# powerpc-sail model/cores/*/).  The 601 is the odd one out at both ends: it
+# adds 0x00A00 (I/O controller interface error) and 0x02000 (run mode, which
+# is also where it sends MSR[SE] tracing), and it does not use the
+# architecture's 0x00D00 trace vector at all.
+_EXC_ARCH = {0x00100, 0x00200, 0x00300, 0x00400, 0x00500, 0x00600,
+             0x00700, 0x00800, 0x00900, 0x00C00}
+EXC_OFFSETS_BY_CORE = {
+    "p601":  _EXC_ARCH | {0x00A00, 0x02000},
+    "p603":  _EXC_ARCH | {0x00D00, 0x01000, 0x01100, 0x01200, 0x01300, 0x01400},
+    "p604":  _EXC_ARCH | {0x00D00, 0x00F00, 0x01300, 0x01400},
+    "p604e": _EXC_ARCH | {0x00D00, 0x00F00, 0x01300, 0x01400},
+    "p750":  _EXC_ARCH | {0x00D00, 0x00F00, 0x01300, 0x01400, 0x01700},
+}
+EXC_OFFSETS = EXC_OFFSETS_BY_CORE[DEFAULT_CORE]
 
 TIMESTAMP_RE = re.compile(
     r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$")
@@ -198,7 +301,7 @@ def check_bytes(rep, where, value, lenient):
 # ---- state objects --------------------------------------------------------
 
 
-def check_state(rep, where, state, lenient):
+def check_state(rep, where, state, lenient, core=DEFAULT_CORE):
     """Validate a state object. Returns (flat_names_present, mem_ranges)."""
     present = set()
     mem_ranges = []
@@ -206,19 +309,23 @@ def check_state(rep, where, state, lenient):
         rep.err(where, "must be an object")
         return present, mem_ranges
 
+    scalars = _scalars(core)
+    indexed = _indexed(core)
+    keys = state_keys(core)
+
     for key, val in state.items():
         sub = f"{where}.{key}"
-        if key not in STATE_KEYS:
-            rep.err(sub, f"unknown state key {key!r}; the vocabulary is closed "
-                         f"(FORMAT.md 3)")
+        if key not in keys:
+            rep.err(sub, f"unknown state key {key!r} for core {core}; the "
+                         f"vocabulary is closed (FORMAT.md 3)")
             continue
 
-        if key in SCALAR32:
+        if key in scalars:
             check_hex(rep, sub, val, 32, lenient)
             present.add(key)
 
-        elif key in INDEXED:
-            maxidx, bits = INDEXED[key]
+        elif key in indexed:
+            maxidx, bits = indexed[key]
             if not isinstance(val, dict):
                 rep.err(sub, "must be an object keyed by decimal index")
                 continue
@@ -299,7 +406,7 @@ def check_state(rep, where, state, lenient):
 # ---- flat names -----------------------------------------------------------
 
 
-def check_flat_list(rep, where, names, lenient):
+def check_flat_list(rep, where, names, lenient, core=DEFAULT_CORE):
     """Validate a reads/writes/undefined array. Returns the set of names."""
     out = set()
     if not isinstance(names, list):
@@ -313,7 +420,7 @@ def check_flat_list(rep, where, names, lenient):
         if nm in out:
             rep.err(sub, f"duplicate element name {nm!r}")
             continue
-        if nm in FLAT_SET:
+        if nm in set(flat_order(core)):
             out.add(nm)
             continue
         m = MEM_FLAT_RE.match(nm)
@@ -369,10 +476,14 @@ def check_vector(rep, where, vec, prov, lenient):
             return True
         return base <= addr and addr + n <= base + size
 
+    core = core_of(prov)
+    order = flat_order(core)
+    flat_set = set(order)
+
     ini_present, ini_mem = check_state(rep, f"{where}.initial",
-                                       vec.get("initial", {}), lenient)
+                                       vec.get("initial", {}), lenient, core)
     fin_present, fin_mem = check_state(rep, f"{where}.final",
-                                       vec.get("final", {}), lenient)
+                                       vec.get("final", {}), lenient, core)
 
     ini = vec.get("initial") if isinstance(vec.get("initial"), dict) else {}
     fin = vec.get("final") if isinstance(vec.get("final"), dict) else {}
@@ -407,9 +518,11 @@ def check_vector(rep, where, vec, prov, lenient):
     msr = None
     if isinstance(ini.get("msr"), str):
         msr = check_hex(rep, f"{where}.initial.msr", ini["msr"], 32, lenient)
-    if msr is not None and msr & ~MSR_IMPLEMENTED:
+    msr_implemented = MSR_IMPLEMENTED_BY_CORE[core]
+    if msr is not None and msr & ~msr_implemented:
         rep.err(f"{where}.initial.msr",
-                f"0x{msr:08X} sets bits outside msr_implemented (0x{MSR_IMPLEMENTED:08X}); "
+                f"0x{msr:08X} sets bits outside {core}'s implemented MSR "
+                f"(0x{msr_implemented:08X}); "
                 f"reserved MSR bits read as zero on the 601")
 
     tier = prov.get("tier") if isinstance(prov, dict) else None
@@ -498,15 +611,15 @@ def check_vector(rep, where, vec, prov, lenient):
                                      f"exception-vector range")
 
     # --- flat lists
-    reads = check_flat_list(rep, f"{where}.reads", vec["reads"], lenient) \
+    reads = check_flat_list(rep, f"{where}.reads", vec["reads"], lenient, core) \
         if "reads" in vec else None
-    writes = check_flat_list(rep, f"{where}.writes", vec["writes"], lenient) \
+    writes = check_flat_list(rep, f"{where}.writes", vec["writes"], lenient, core) \
         if "writes" in vec else None
-    undef = check_flat_list(rep, f"{where}.undefined", vec["undefined"], lenient) \
+    undef = check_flat_list(rep, f"{where}.undefined", vec["undefined"], lenient, core) \
         if "undefined" in vec else set()
 
     overlap = undef & fin_present
-    for nm in sorted(overlap, key=lambda n: FLAT_ORDER.index(n) if n in FLAT_SET else 1 << 30):
+    for nm in sorted(overlap, key=lambda n: order.index(n) if n in flat_set else 1 << 30):
         rep.err(f"{where}.undefined",
                 f"{nm!r} is listed in both 'final' and 'undefined': a value and "
                 f"'no value is defined' are contradictory (FORMAT.md 4.8)")
@@ -514,8 +627,8 @@ def check_vector(rep, where, vec, prov, lenient):
     if writes is not None:
         # memory names are excluded: a generator may coalesce byte ranges
         # differently between final.mem and the flat write-set.
-        stated = {n for n in (fin_present | undef) if n in FLAT_SET}
-        for nm in sorted(stated - writes, key=FLAT_ORDER.index):
+        stated = {n for n in (fin_present | undef) if n in flat_set}
+        for nm in sorted(stated - writes, key=order.index):
             rep.err(f"{where}.writes",
                     f"{nm!r} is stated as an output but is absent from 'writes'; "
                     f"a value can only be stated if it was written (FORMAT.md 4.4)")
@@ -543,7 +656,7 @@ def check_vector(rep, where, vec, prov, lenient):
                     rep.err(f"{where}.exception.vector",
                             f"0x{vecaddr:08X} is neither in the EP=0 (0x000n_nnnn) "
                             f"nor the EP=1 (0xFFFn_nnnn) vector space")
-                elif offset not in EXC_OFFSETS:
+                elif offset not in EXC_OFFSETS_BY_CORE[core]:
                     rep.err(f"{where}.exception.vector",
                             f"offset 0x{offset:05X} is not an exception vector the "
                             f"601 implements (FORMAT.md 4.7)")
@@ -653,8 +766,16 @@ def check_provenance(rep, prov, nvectors, path, lenient):
     mod = prov.get("model")
     if isinstance(mod, dict):
         for k in mod:
-            if k not in ("repo", "commit"):
+            if k not in ("repo", "commit", "core"):
                 rep.err(f"provenance.model.{k}", f"unknown key {k!r}")
+        # OPTIONAL, and absence means p601: every file released before the
+        # model covered more than one core is a 601 file, and making the key
+        # required would invalidate all of them.  When present it must name a
+        # core this validator knows, because it selects the state vocabulary,
+        # the implemented MSR mask and the exception vector table.
+        if "core" in mod and mod["core"] not in CORES:
+            rep.err("provenance.model.core",
+                    f"unknown core {mod['core']!r}; known: {', '.join(CORES)}")
         if mod.get("repo") != "powerpc-sail":
             rep.err("provenance.model.repo", "must be 'powerpc-sail'")
         if not SHA_RE.match(str(mod.get("commit", ""))):

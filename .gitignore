@@ -19,3 +19,5 @@ vectors/soak/
 # Editor / OS noise
 *.swp
 .DS_Store
+local
+

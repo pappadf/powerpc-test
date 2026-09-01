@@ -211,11 +211,16 @@ jobs:
         # despite a valid cache. The key already pins the exact sources.
         run: find powerpc-sail/build -type f -exec touch {} +
 
+      # CORE=p601 throughout this workflow, and deliberately: vectors/smoke/
+      # was generated from the 601, and a vector is only meaningful against
+      # the core it came from (provenance.model.core, spec/FORMAT.md).  The
+      # submodule's own CI builds and tests all five cores; what this job
+      # needs is the one the committed vectors replay against.
       - name: Build the emulator
-        run: make emulator
+        run: make emulator CORE=p601
 
       - name: Build the single-step harness
-        run: make harness
+        run: make harness CORE=p601
 
       - name: Upload the built oracle
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1

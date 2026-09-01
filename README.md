@@ -1,8 +1,28 @@
-# powerpc-test — single-instruction test vectors for the PowerPC 601
+# powerpc-test — single-instruction test vectors for 32-bit PowerPC
 
 Test vectors for validating PowerPC emulators, generated from the
 [`powerpc-sail`](https://github.com/pappadf/powerpc-sail) formal model — and,
-eventually, for validating that model against real 601 silicon.
+eventually, for validating that model against real silicon.
+
+The model covers five 32-bit PowerPC parts — **601, 603, 604, 604e and 750
+(G3)** — and every part of this repository is parameterised by which one, via
+`CORE=`:
+
+```sh
+make emulator CORE=p750     # build the oracle for the G3
+make harness  CORE=p750
+```
+
+Their architected state is not the same set (the 601 has MQ, the real-time
+clock and one unified BAT array; the later cores have the time base and split
+IBAT/DBAT arrays, and their own breakpoint, performance monitor and thermal
+registers), so **a vector is only meaningful against the core it was generated
+from**. Every file says which in `provenance.model.core`; a reader that finds
+the key absent may assume `p601`, because everything released before the model
+covered more than one core is a 601 file.
+
+`vectors/smoke/` — the tier committed here — is a 601 tier, and `CORE`
+defaults to `p601` accordingly.
 
 A vector is a triple: **input state** (the architected register and memory
 state the instruction's result depends on), **one instruction** (the 32-bit
@@ -30,9 +50,9 @@ should know how they were produced before trusting them as ground truth.
 
 ## What the vectors assert — honest framing
 
-The `powerpc-sail` model **has not been validated against real 601 hardware**,
-and neither have these vectors. They assert **conformance to the model, not to
-silicon**.
+The `powerpc-sail` model **has not been validated against real PowerPC
+hardware** for any of the five cores, and neither have these vectors. They
+assert **conformance to the model, not to silicon**.
 
 - The model *will* contain bugs. Vectors are **versioned, correctable
   artifacts** — exactly as SingleStepTests' vectors were shipped, found wrong in

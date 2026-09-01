@@ -12,12 +12,27 @@
 #   make help        list the targets and what each one needs
 
 SUBMODULE   := powerpc-sail
-EMULATOR    := $(SUBMODULE)/build/ppc_p601
+
+# Which processor the oracle models.  The submodule builds one core at a time
+# and names every artefact after it, so this variable selects the emulator and
+# harness this repository talks to.  The five it offers are the five 32-bit
+# PowerPC parts it models; `make CORE=p750 test` replays against the G3.
+#
+# The default is the 601 because that is what the vectors in vectors/smoke/
+# were generated against — a vector is only meaningful against the core it was
+# produced from, which is why provenance records it (spec/FORMAT.md).
+CORE        ?= p601
+CORES       := p601 p603 p604 p604e p750
+ifeq ($(filter $(CORE),$(CORES)),)
+$(error CORE=$(CORE) is not one of: $(CORES))
+endif
+
+EMULATOR    := $(SUBMODULE)/build/ppc_$(CORE)
 SMOKE_DIR   := vectors/smoke
 RUNNER_DIR  := runners/reference
 
 # The single-step harness binary name is fixed by docs/DECISIONS.md §4.
-HARNESS     := $(SUBMODULE)/build/ppc_p601_harness
+HARNESS     := $(SUBMODULE)/build/ppc_$(CORE)_harness
 
 # Contracts with components other milestones own. Override on the command line
 # if a name changes; keep these in sync with CONTRIBUTING.md ("Build contracts").
@@ -54,7 +69,7 @@ RUNNER_FLAGS ?= --harness $(HARNESS) --seed $(SEED) --replays $(REPLAYS)
 all: emulator
 
 help:
-	@echo "powerpc-test targets"
+	@echo "powerpc-test targets   (CORE=$(CORE); one of: $(CORES))"
 	@echo "  emulator          build the submodule model emulator (needs sail + gcc)"
 	@echo "  harness           build the single-step harness in the submodule (needs M0)"
 	@echo "  runner            build the reference runner (needs M1.8)"
@@ -72,7 +87,7 @@ help:
 
 emulator:
 	@git submodule update --init $(SUBMODULE)
-	$(MAKE) -C $(SUBMODULE) emulator
+	$(MAKE) -C $(SUBMODULE) emulator CORE=$(CORE)
 
 # The single-step harness (docs/DECISIONS.md §4) is upstream work — milestone
 # M0. It is built in the submodule, never patched from here (the no-Sail-code-here rule in CONTRIBUTING.md).
@@ -85,7 +100,7 @@ harness:
 		echo "  powerpc-sail, merged to main, and the submodule pointer bumped"; \
 		echo "  here. Nothing that replays vectors can work until then."; \
 		exit 1; }
-	$(MAKE) -C $(SUBMODULE) harness
+	$(MAKE) -C $(SUBMODULE) harness CORE=$(CORE)
 	@test -x $(HARNESS) || { \
 		echo "ERROR: $(SUBMODULE) built but $(HARNESS) is missing."; \
 		echo "  docs/DECISIONS.md §4 fixes this path; update it there and here"; \

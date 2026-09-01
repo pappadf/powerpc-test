@@ -47,7 +47,19 @@ from . import generate as G
 from .table import load
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-EMULATOR = REPO_ROOT / "powerpc-sail" / "build" / "ppc_p601"
+
+#: The core whose emulator is used when none is named. Each core decodes a
+#: different instruction set, so validating a table against the wrong one
+#: would report every core-specific encoding as illegal.
+DEFAULT_CORE = "p601"
+
+
+def emulator_path(core: str = DEFAULT_CORE) -> Path:
+    """Where the submodule leaves one core's emulator."""
+    return REPO_ROOT / "powerpc-sail" / "build" / f"ppc_{core}"
+
+
+EMULATOR = emulator_path()
 
 #: The address candidate opcodes are placed at.  Any address works in real
 #: mode; this one matches the model's own smoke test.

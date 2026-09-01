@@ -158,6 +158,23 @@ exception vector is available.
 
 ## 3. Canonical state vocabulary
 
+**The vocabulary is per-core.** The oracle models five 32-bit PowerPC parts —
+601, 603, 604, 604e and 750 — and their architected state is not the same set.
+Everything the architecture defines is common to all five and is listed
+unmarked below; what differs is the implementation-specific tail, marked with
+the cores that have it. A vector file names its core in
+`provenance.model.core` (spec/FORMAT.md §8), and a producer or consumer MUST
+use that core's vocabulary: a `final` naming `l2cr` in a 601 file is invalid,
+and so is one naming `mq` in a 750 file.
+
+The key is OPTIONAL and absence means `p601`, because every file released
+before the model covered more than one core is a 601 file.
+
+The three implementations of this table that have to agree are
+`spec/validate.py`, `generator/core/state.py` and powerpc-sail's
+`c/harness.c`; the last is the one that decides what a harness will actually
+name, so it is the tie-breaker.
+
 ### 3.1 JSON object keys (used in `initial` and `final`)
 
 | Key | Shape | Width | Notes |
@@ -172,13 +189,31 @@ exception vector is available.
 | `msr` | hex string | 32 | always fully specified; never randomizable |
 | `srr0`, `srr1`, `dar`, `dsisr` | hex string | 32 | |
 | `sprg` | object, keys `"0"`–`"3"` | 32 | |
-| `dec`, `rtcu`, `rtcl` | hex string | 32 | `timing` vectors only |
+| `dec` | hex string | 32 | `timing` vectors only |
 | `sdr1`, `ear` | hex string | 32 | |
 | `sr` | object, keys `"0"`–`"15"` | 32 | |
-| `batu`, `batl` | object, keys `"0"`–`"3"` | 32 | |
-| `mq`, `hid0`, `hid1`, `iabr`, `dabr`, `pir` | hex string | 32 | |
 | `reservation` | `{"valid": bool}` | — | no `addr` in v1 (§1) |
 | `mem` | array of `{"addr": hex, "bytes": hex}` | — | byte-granular, physical |
+
+The implementation-specific tail, by core:
+
+| Key | Shape | Width | Cores | Notes |
+|---|---|---|---|---|
+| `rtcu`, `rtcl` | hex string | 32 | 601 | the real-time clock; `timing` vectors only |
+| `tbu`, `tbl` | hex string | 32 | 603, 604, 604e, 750 | the time base; `timing` vectors only |
+| `batu`, `batl` | object, keys `"0"`–`"3"` | 32 | 601 | ONE unified BAT array |
+| `ibatu`, `ibatl`, `dbatu`, `dbatl` | object, keys `"0"`–`"3"` | 32 | 603, 604, 604e, 750 | split instruction and data BAT arrays |
+| `mq` | hex string | 32 | 601 | the POWER multiply/divide register |
+| `hid0` | hex string | 32 | all | |
+| `hid1` | hex string | 32 | 601, 603, 604e, 750 | the 604 has none |
+| `iabr` | hex string | 32 | all | different layouts; see the model |
+| `dabr` | hex string | 32 | 601, 604, 604e, 750 | the 603 has none |
+| `pir` | hex string | 32 | 601, 604, 604e | |
+| `dmiss`, `imiss`, `dcmp`, `icmp`, `hash1`, `hash2`, `rpa` | hex string | 32 | 603 | software TLB reload |
+| `mmcr0`, `pmc1`, `pmc2`, `sia` | hex string | 32 | 604, 604e, 750 | performance monitor |
+| `sda` | hex string | 32 | 604, 604e | the 750 has none |
+| `mmcr1`, `pmc3`, `pmc4` | hex string | 32 | 604e, 750 | |
+| `l2cr`, `thrm1`, `thrm2`, `thrm3`, `ictc` | hex string | 32 | 750 | L2 and thermal control |
 
 All scalar values are **hex strings** with a `0x` prefix, zero-padded to the
 element's full width (`"0x0000000C"`, not `"0xC"`). Underscores are not
@@ -186,15 +221,30 @@ permitted in emitted files; readers should tolerate them.
 
 ### 3.2 Flat element names (used in `reads`, `writes`, `undefined`)
 
+Common to every core:
+
 ```
 gpr0 … gpr31          fpr0 … fpr31          cr0 … cr7
 xer.so  xer.ov  xer.ca  xer.cmpb  xer.bc
 fpscr.<field>         (field names from §3.3)
 cia  nia  lr  ctr  msr  srr0  srr1  dar  dsisr
-sprg0 … sprg3         dec  rtcu  rtcl       sdr1  ear
-sr0 … sr15            batu0 … batu3         batl0 … batl3
-mq  hid0  hid1  iabr  dabr  pir             reservation
+sprg0 … sprg3         dec                   sdr1  ear
+sr0 … sr15            reservation
 mem:0xADDR+N          (N = width in bytes, decimal)
+```
+
+Then the core's own, spelled as the §3.1 keys are with an index appended where
+the key is indexed:
+
+```
+p601    rtcu rtcl  batu0…batu3 batl0…batl3  mq hid0 hid1 iabr dabr pir
+p603    tbu tbl    ibatu0…3 ibatl0…3 dbatu0…3 dbatl0…3   hid0 iabr hid1
+        dmiss imiss dcmp icmp hash1 hash2 rpa
+p604    tbu tbl    ibatu0…3 ibatl0…3 dbatu0…3 dbatl0…3   hid0 iabr dabr pir
+        mmcr0 pmc1 pmc2 sia sda
+p604e   as p604, plus hid1 mmcr1 pmc3 pmc4
+p750    tbu tbl    ibatu0…3 ibatl0…3 dbatu0…3 dbatl0…3   hid0 iabr dabr hid1
+        mmcr0 mmcr1 pmc1…pmc4 sia  l2cr thrm1 thrm2 thrm3 ictc
 ```
 
 ### 3.3 FPSCR field names and bit positions

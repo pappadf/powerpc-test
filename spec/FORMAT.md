@@ -796,7 +796,7 @@ translation off.
 ```json
 "provenance": {
   "generator":   { "repo": "powerpc-test", "commit": "<40-hex>", "version": "1.2.0" },
-  "model":       { "repo": "powerpc-sail", "commit": "<40-hex>" },
+  "model":       { "repo": "powerpc-sail", "commit": "<40-hex>", "core": "p601" },
   "seed":        "0x0000000000000000",
   "generated":   "2026-08-17T00:00:00Z",
   "mem_window":  { "base": "0x00100000", "size": "0x00010000" },
@@ -813,6 +813,7 @@ translation off.
 | `generator.commit` | 40 lower-case hex | yes | The powerpc-test commit that produced the file. `"hand-0"` is not permitted here; hand-written vectors record `generator.version = "hand-0"` and the commit they were authored at. |
 | `generator.version` | string | yes | Generator release, semver, or `"hand-0"` for the hand-authored bootstrap vectors. |
 | `model.repo` | string, `"powerpc-sail"` | yes | Fixed. |
+| `model.core` | `p601` \| `p603` \| `p604` \| `p604e` \| `p750` | no | Which core of the model produced the vectors. A vector is only meaningful against the core it came from: the architected state vocabulary (DECISIONS.md §3), the implemented MSR bits and the exception vector table all differ. OPTIONAL, and **absence means `p601`** — every file released before the model covered more than one core is a 601 file, so requiring it would invalidate all of them. A producer SHOULD emit it, and a consumer MUST reject a file whose state names an element the declared core does not have. |
 | `model.commit` | 40 lower-case hex | yes | The pinned submodule commit — the exact oracle. CI enforces that this equals the submodule pointer and that the submodule is clean (the submodule-pinning rule in CONTRIBUTING.md, §10.4). |
 | `seed` | hex string | yes | The generator's RNG seed, so the file can be regenerated bit-identically. |
 | `generated` | RFC 3339 UTC timestamp | yes | e.g. `"2026-08-17T00:00:00Z"`. |

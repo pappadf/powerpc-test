@@ -61,8 +61,22 @@ from generator.core.state import State  # noqa: E402
 from generator.coverage import closure  # noqa: E402
 from generator.coverage.closure import CoveredVector, Location, OnlineCover  # noqa: E402
 
-DEFAULT_BINARY = REPO / "powerpc-sail" / "build" / "ppc_p601_harness_cov"
-DEFAULT_BRANCHES = REPO / "powerpc-sail" / "build" / "harness-cov" / "model.branches"
+#: The core whose coverage build is used when none is named.
+DEFAULT_CORE = "p601"
+
+
+def binary_path(core: str = DEFAULT_CORE) -> Path:
+    return REPO / "powerpc-sail" / "build" / f"ppc_{core}_harness_cov"
+
+
+def branches_path(core: str = DEFAULT_CORE) -> Path:
+    # The submodule generates per-core, into build/gen-<core>/.
+    return (REPO / "powerpc-sail" / "build" / f"gen-{core}"
+            / "harness-cov" / "model.branches")
+
+
+DEFAULT_BINARY = binary_path()
+DEFAULT_BRANCHES = branches_path()
 DEFAULT_UNCOVERED = REPO / "generator" / "coverage" / "UNCOVERED.md"
 DEFAULT_BITMAPS = REPO / "generator" / "coverage" / "bitmaps"
 
@@ -268,10 +282,15 @@ def cross_check(batch: BatchResult) -> str:
 
 _LIB_MARKER = "/share/sail/lib/"
 _CTOR = re.compile(r"^([A-Z][A-Za-z0-9_]*)\s*[(<]")
+# Every file that can contribute instruction semantics, across all cores --
+# this is used to CLASSIFY an uncovered location by which file it is in, so it
+# is deliberately a union rather than one core's build list.
 _INSTRUCTION_FILES = (
     "ppc_insts_int.sail", "ppc_insts_loadstore.sail", "ppc_insts_branch.sail",
     "ppc_insts_fp.sail", "ppc_insts_system.sail", "ppc_insts_cache.sail",
-    "p601_insts_power.sail", "ppc_insts_begin.sail", "ppc_insts_end.sail",
+    "ppc_insts_begin.sail", "ppc_insts_end.sail",
+    "p601_insts_power.sail",                       # 601 POWER holdovers
+    "ppc32_insts.sail", "p603_insts.sail",         # post-601 additions
 )
 
 
@@ -388,11 +407,12 @@ class Attributor:
             return (f"Sail-generated accessor/mapping (`{loc.name or '?'}`) — no source "
                     "location; reachable only as a side effect of covering its callers")
         if _LIB_MARKER in file:
-            return f"Sail library (`{where}`) — helper code, not 601 semantics"
-        if base in ("ppc_assembly.sail", "p601_assembly.sail"):
+            return f"Sail library (`{where}`) — helper code, not model semantics"
+        if base in ("ppc_assembly.sail", "p601_assembly.sail",
+                    "ppc32_assembly.sail", "p603_assembly.sail"):
             return (f"disassembly mapping (`{where}`) — the harness runs with tracing "
                     "off (HARNESS.md §4), so no vector can reach it")
-        if base in ("ppc_mmu.sail", "p601_mmu.sail"):
+        if base in ("ppc_mmu.sail", "p601_mmu.sail", "ppc32_mmu.sail"):
             return (f"translation path (`{where}`) — unreachable with MSR[IT]=DT=0, "
                     "which core vectors mandate (the translation-off rule for core vectors in spec/RUNNING.md); belongs to the `mmu/` "
                     "family (the mmu/ family design in spec/FORMAT.md)")
@@ -423,17 +443,22 @@ class Attributor:
         if base in _INSTRUCTION_FILES:
             return (f"helper (`{where}` in `{base}`) — reached only from instructions "
                     "or operand values this tier does not exercise")
-        if base in ("ppc_sprs.sail", "p601_sprs.sail"):
+        if base in ("ppc_sprs.sail", "p601_sprs.sail", "ppc32_sprs.sail",
+                    "ppc32_dabr.sail", "p603_sprs.sail", "p604_sprs.sail",
+                    "p604e_sprs.sail", "p750_sprs.sail"):
             return (f"SPR path (`{where}`) — no tier vector reads or writes this SPR "
                     "(or not in the mode this clause needs)")
         if base == "ppc_mem.sail":
             return f"memory path (`{where}`) — width/alignment case the tier misses"
-        if base == "ppc_regs.sail" and where in ("set_dec", "get_dec", "rtc_tick"):
-            return (f"timing path (`{where}`) — RTC/DEC are frozen in the harness "
+        if base in ("ppc32_regs.sail", "p601_regs.sail") or (
+                base == "ppc_regs.sail"
+                and where in ("set_dec", "get_dec", "rtc_tick")):
+            return (f"timing path (`{where}`) — the RTC, time base and DEC are "
+                    "frozen in the harness "
                     "(HARNESS.md §4) and excluded from core tiers (the hidden- and timing-state rules in spec/FORMAT.md)")
-        if base == "p601_core.sail":
-            return (f"601 core hook (`{where}`) — exception vectoring, breakpoints or "
-                    "core configuration the tier does not drive")
+        if base.endswith("_core.sail") or base == "ppc32_core.sail":
+            return (f"core hook (`{where}` in `{base}`) — exception vectoring, "
+                    "breakpoints or core configuration the tier does not drive")
         return f"UNREVIEWED — `{where}` in `{base}`"
 
 

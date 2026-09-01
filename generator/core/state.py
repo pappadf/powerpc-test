@@ -1,12 +1,23 @@
-"""Canonical 601 architected state: element vocabulary and encoding.
+"""Canonical architected state: element vocabulary and encoding, per core.
 
 The element names and widths here are the closed vocabulary defined in
 docs/DECISIONS.md §3.2/§3.3. The harness, the reference runner, the spec, and
 this generator all speak it; nothing may add a name without changing that
 document first.
 
-Verified against powerpc-sail commit 676ef93 (model/ppc_regs.sail,
-model/cores/p601/p601_regs.sail, model/ppc_mem.sail).
+THE VOCABULARY IS PER-CORE, because the state is. Everything the 32-bit
+PowerPC architecture defines -- the GPRs and FPRs, CR, XER, FPSCR, the MSR and
+the exception registers, the segment registers -- is common to all five cores
+the oracle models, and is in COMMON_ELEMENTS below. What differs is the
+implementation-specific tail: the 601 has MQ, the RTC and one unified BAT
+array, while the 603, 604, 604e and 750 have the time base and split
+IBAT/DBAT arrays plus their own HIDs, breakpoint, performance monitor and
+thermal registers. CORE_ELEMENTS holds that tail, one entry per core, in the
+same ORDER the harness registers them (powerpc-sail c/harness.c), because the
+order is what makes flat reporting deterministic.
+
+Verified against powerpc-sail (model/ppc_regs.sail, model/cores/*/, and
+c/harness.c, which is the definition of what the harness will actually name).
 """
 
 from __future__ import annotations
@@ -41,8 +52,6 @@ def _build_elements() -> dict[str, int]:
         e[f"cr{n}"] = 4
     for n in range(4):
         e[f"sprg{n}"] = 32
-        e[f"batu{n}"] = 32
-        e[f"batl{n}"] = 32
     for n in range(16):
         e[f"sr{n}"] = 32
     for name, w in XER_FIELDS.items():
@@ -51,19 +60,90 @@ def _build_elements() -> dict[str, int]:
         e[f"fpscr.{name}"] = w
     for name in (
         "cia", "nia", "lr", "ctr", "msr", "srr0", "srr1", "dar", "dsisr",
-        "dec", "rtcu", "rtcl", "sdr1", "ear",
-        "mq", "hid0", "hid1", "iabr", "dabr", "pir",
+        "dec", "sdr1", "ear",
     ):
         e[name] = 32
-    # The reservation is a bare valid flag. The 601 has no architecturally
-    # observable reserved address from a single processor -- ppc_mem.sail is
-    # explicit that stwcx. succeeds on the flag alone -- so v1 carries no
-    # address. See DECISIONS.md §1.
+    # The reservation is a bare valid flag. No core here has an
+    # architecturally observable reserved address from a single processor --
+    # ppc_mem.sail is explicit that stwcx. succeeds on the flag alone -- so v1
+    # carries no address. See DECISIONS.md §1.
     e["reservation"] = 1
     return e
 
 
-ELEMENTS: dict[str, int] = _build_elements()
+#: Names shared by every core, in flat-report order.
+COMMON_ELEMENTS: dict[str, int] = _build_elements()
+
+#: The implementation-specific tail, per core, in the order powerpc-sail's
+#: c/harness.c registers them. Every name here is 32 bits wide.
+#:
+#: p601   MQ and the RTC are POWER holdovers; BATU/BATL is ONE unified array
+#:        serving both instruction and data accesses; HID0/HID1/IABR/DABR/PIR
+#:        are its HID-based debug facilities.
+#: p603   the time base, split IBAT/DBAT arrays, and the seven software table
+#:        search registers -- this is the only core that reloads its TLBs in
+#:        software. No DABR and no PIR.
+#: p604   adds the architected DABR, the PIR, and a performance monitor.
+#: p604e  the 604 plus HID1, MMCR1 and PMC3/PMC4.
+#: p750   the 604e's monitor with user-readable mirrors (which are reads of
+#:        the same registers and so are not separate elements), no SDA and no
+#:        PIR, plus L2 cache control and the thermal assist unit.
+def _bats(prefix: str) -> list[str]:
+    return [f"{prefix}{n}" for n in range(4)]
+
+
+_PPC32_SHARED = ["tbu", "tbl"] + _bats("ibatu") + _bats("ibatl") \
+                + _bats("dbatu") + _bats("dbatl") + ["hid0", "iabr"]
+
+CORE_ELEMENTS: dict[str, tuple[str, ...]] = {
+    "p601": tuple(
+        ["rtcu", "rtcl"] + _bats("batu") + _bats("batl")
+        + ["mq", "hid0", "hid1", "iabr", "dabr", "pir"]
+    ),
+    "p603": tuple(
+        _PPC32_SHARED
+        + ["hid1", "dmiss", "imiss", "dcmp", "icmp", "hash1", "hash2", "rpa"]
+    ),
+    "p604": tuple(
+        _PPC32_SHARED
+        + ["dabr", "pir", "mmcr0", "pmc1", "pmc2", "sia", "sda"]
+    ),
+    "p604e": tuple(
+        _PPC32_SHARED
+        + ["dabr", "hid1", "pir", "mmcr0", "mmcr1",
+           "pmc1", "pmc2", "pmc3", "pmc4", "sia", "sda"]
+    ),
+    "p750": tuple(
+        _PPC32_SHARED
+        + ["dabr", "hid1", "mmcr0", "mmcr1",
+           "pmc1", "pmc2", "pmc3", "pmc4", "sia",
+           "l2cr", "thrm1", "thrm2", "thrm3", "ictc"]
+    ),
+}
+
+CORES: tuple[str, ...] = tuple(CORE_ELEMENTS)
+
+#: The default core, and the one vectors/smoke/ was generated against.
+DEFAULT_CORE = "p601"
+
+
+def elements_for(core: str = DEFAULT_CORE) -> dict[str, int]:
+    """The full element vocabulary for one core, common part first."""
+    if core not in CORE_ELEMENTS:
+        raise ValueError(f"unknown core {core!r}; known: {', '.join(CORES)}")
+    e = dict(COMMON_ELEMENTS)
+    # `reservation` is the last common element and stays last overall, so the
+    # core's own registers are spliced in ahead of it.
+    reservation = e.pop("reservation")
+    for name in CORE_ELEMENTS[core]:
+        e[name] = 32
+    e["reservation"] = reservation
+    return e
+
+
+#: Backwards-compatible default: the 601's vocabulary. Code that handles more
+#: than one core should call elements_for(core) instead.
+ELEMENTS: dict[str, int] = elements_for(DEFAULT_CORE)
 
 MEM_ELEMENT_RE = re.compile(r"^mem:0x([0-9A-Fa-f]+)\+(\d+)$")
 

@@ -3,7 +3,8 @@
   "generated_by": "generator/encodings/extract.py",
   "model_repo": "powerpc-sail",
   "model_commit": "4ea565c0b74371e89acdd5de67bd49fda16268ca",
-  "model_sources_dirty": false,
+  "core": "p601",
+  "model_sources_dirty": true,
   "sources": [
    "ppc_insts_int.sail",
    "ppc_insts_loadstore.sail",
@@ -4673,7 +4674,7 @@
   {
    "mnemonic": "dcbz",
    "ctor": "DCBZ",
-   "source": "ppc_insts_cache.sail:224",
+   "source": "ppc_insts_cache.sail:227",
    "origin": "parsed",
    "format": "X",
    "primary": 31,

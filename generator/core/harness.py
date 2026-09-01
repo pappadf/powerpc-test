@@ -18,9 +18,20 @@ from pathlib import Path
 
 from .state import State, format_value, mem_element, parse_value
 
-DEFAULT_HARNESS = (
-    Path(__file__).resolve().parents[2] / "powerpc-sail" / "build" / "ppc_p601_harness"
-)
+#: The core the harness is built for by default. Vectors are only meaningful
+#: against the core they were generated from, so anything that carries a core
+#: through should pass it to harness_path() rather than take this.
+DEFAULT_CORE = "p601"
+
+_BUILD_DIR = Path(__file__).resolve().parents[2] / "powerpc-sail" / "build"
+
+
+def harness_path(core: str = DEFAULT_CORE) -> Path:
+    """Where the submodule leaves one core's single-step harness."""
+    return _BUILD_DIR / f"ppc_{core}_harness"
+
+
+DEFAULT_HARNESS = harness_path()
 
 
 @dataclass
