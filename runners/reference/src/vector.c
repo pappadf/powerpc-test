@@ -383,7 +383,21 @@ static int parse_state(vctx *c, const json_value *o, const char *which,
         { "sdr1", PPC_E_SDR1 },   { "ear", PPC_E_EAR },
         { "mq", PPC_E_MQ },       { "hid0", PPC_E_HID0 },
         { "hid1", PPC_E_HID1 },   { "iabr", PPC_E_IABR },
-        { "dabr", PPC_E_DABR },   { "pir", PPC_E_PIR }
+        { "dabr", PPC_E_DABR },   { "pir", PPC_E_PIR },
+        /* The post-601 cores' own scalars.  Listed unconditionally; whether
+         * the FILE may name one is decided by the active core, below. */
+        { "tbu", PPC_E_TBU },     { "tbl", PPC_E_TBL },
+        { "dmiss", PPC_E_DMISS }, { "imiss", PPC_E_IMISS },
+        { "dcmp", PPC_E_DCMP },   { "icmp", PPC_E_ICMP },
+        { "hash1", PPC_E_HASH1 }, { "hash2", PPC_E_HASH2 },
+        { "rpa", PPC_E_RPA },
+        { "mmcr0", PPC_E_MMCR0 }, { "mmcr1", PPC_E_MMCR1 },
+        { "pmc1", PPC_E_PMC1 },   { "pmc2", PPC_E_PMC2 },
+        { "pmc3", PPC_E_PMC3 },   { "pmc4", PPC_E_PMC4 },
+        { "sia", PPC_E_SIA },     { "sda", PPC_E_SDA },
+        { "l2cr", PPC_E_L2CR },   { "thrm1", PPC_E_THRM1 },
+        { "thrm2", PPC_E_THRM2 }, { "thrm3", PPC_E_THRM3 },
+        { "ictc", PPC_E_ICTC }
     };
     size_t i;
 
@@ -429,6 +443,22 @@ static int parse_state(vctx *c, const json_value *o, const char *which,
             }
         } else if (strcmp(k, "sr") == 0) {
             if (parse_indexed(c, v, "sr", PPC_E_SR0, 16, present, value)) {
+                return -1;
+            }
+        } else if (strcmp(k, "ibatu") == 0) {
+            if (parse_indexed(c, v, "ibatu", PPC_E_IBATU0, 4, present, value)) {
+                return -1;
+            }
+        } else if (strcmp(k, "ibatl") == 0) {
+            if (parse_indexed(c, v, "ibatl", PPC_E_IBATL0, 4, present, value)) {
+                return -1;
+            }
+        } else if (strcmp(k, "dbatu") == 0) {
+            if (parse_indexed(c, v, "dbatu", PPC_E_DBATU0, 4, present, value)) {
+                return -1;
+            }
+        } else if (strcmp(k, "dbatl") == 0) {
+            if (parse_indexed(c, v, "dbatl", PPC_E_DBATL0, 4, present, value)) {
                 return -1;
             }
         } else if (strcmp(k, "batu") == 0) {
@@ -1052,6 +1082,19 @@ static int parse_provenance(vctx *c, const json_value *o, ppc_provenance *p)
     jv = json_obj_get(o, "model");
     if (jv != NULL && json_string(json_obj_get(jv, "commit")) != NULL) {
         p->model_commit = xstrdup(json_string(json_obj_get(jv, "commit")));
+    }
+    /* Which core produced these vectors.  Absent means p601: every file
+     * released before the model covered more than one core is a 601 file
+     * (FORMAT.md §8), so defaulting keeps them all readable.  A name this
+     * runner does not know is an error rather than a default, because
+     * guessing would compare the wrong set of state. */
+    p->core = PPC_CORE_DEFAULT;
+    if (jv != NULL && json_string(json_obj_get(jv, "core")) != NULL) {
+        const char *cn = json_string(json_obj_get(jv, "core"));
+        p->core = ppc_core_by_name(cn);
+        if (p->core == (ppc_core)0) {
+            return verr(c, "provenance.model.core: unknown core \"%s\"", cn);
+        }
     }
     jv = json_obj_get(o, "generator");
     if (jv != NULL && json_string(json_obj_get(jv, "version")) != NULL) {

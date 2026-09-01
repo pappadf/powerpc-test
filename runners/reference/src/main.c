@@ -500,6 +500,12 @@ static int run_file(const options *o, const char *path, totals *t)
     }
     t->files++;
 
+    /* Select this file's core BEFORE any state is built, randomized, sent to
+     * the harness or compared: all four walk the element table and must see
+     * the same vocabulary the file was written against.  Per-file, because a
+     * run may span tiers generated from different cores. */
+    ppc_set_active_core(f->prov.core);
+
     cfg.window = f->prov.window;
     cfg.family = f->prov.family;
     cfg.randomize = o->randomize;

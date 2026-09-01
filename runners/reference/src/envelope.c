@@ -87,7 +87,7 @@ void ppc_envelope_build(ppc_state *st, const ppc_vector *v,
      * two vectors with the same seed randomize the same way. */
     for (id = 0; id < PPC_NELEM; id++) {
         uint64_t r = 0;
-        if (ppc_elems[id].cls != PPC_CLASS_RANDOM) {
+        if (ppc_elems[id].cls != PPC_CLASS_RANDOM || !ppc_elem_active(id)) {
             continue;
         }
         if (cfg->randomize) {
@@ -100,7 +100,7 @@ void ppc_envelope_build(ppc_state *st, const ppc_vector *v,
 
     /* 3. apply the vector's listed initial state. */
     for (id = 0; id < PPC_NELEM; id++) {
-        if (v->init_present[id]) {
+        if (v->init_present[id] && ppc_elem_active(id)) {
             ppc_state_set(st, id, v->init_value[id]);
         }
     }

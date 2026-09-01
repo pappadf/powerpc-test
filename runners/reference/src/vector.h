@@ -102,6 +102,8 @@ typedef struct {
     char      *model_commit;
     char      *generator_version;
     char      *seed;
+    ppc_core       core;   /* provenance.model.core; PPC_CORE_DEFAULT if the
+                            * key is absent, which means p601 (FORMAT.md §8) */
 } ppc_provenance;
 
 typedef struct {

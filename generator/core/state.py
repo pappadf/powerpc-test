@@ -141,9 +141,38 @@ def elements_for(core: str = DEFAULT_CORE) -> dict[str, int]:
     return e
 
 
-#: Backwards-compatible default: the 601's vocabulary. Code that handles more
-#: than one core should call elements_for(core) instead.
+#: THE ACTIVE VOCABULARY. Defaults to the 601's; select_core() switches it.
+#:
+#: A module-level dict rather than a parameter threaded through every
+#: signature because that is how the rest of the generator already reads it --
+#: readset.py and replay.py both do `from .state import ELEMENTS` and iterate
+#: it, and is_element/width_of/is_randomizable below close over it. One switch
+#: at startup is easier to reason about, and to verify, than a `core` argument
+#: on two dozen functions.
 ELEMENTS: dict[str, int] = elements_for(DEFAULT_CORE)
+
+#: Which core ELEMENTS currently describes. Read it rather than assuming.
+ACTIVE_CORE: str = DEFAULT_CORE
+
+
+def select_core(core: str) -> None:
+    """Switch the active vocabulary to `core`.
+
+    Call ONCE, before generating anything. The generator's driver does this
+    right after parsing --core and after proving the harness agrees
+    (generate.py main); nothing else should.
+
+    ELEMENTS is mutated IN PLACE, deliberately: importers bind the dict object
+    with `from .state import ELEMENTS`, so rebinding the name here would leave
+    them pointing at the old one and the vocabulary would silently disagree
+    between modules -- the generator would send a 601 element to a 750 harness
+    and only find out from an ERR line, if at all.
+    """
+    global ACTIVE_CORE
+    new = elements_for(core)
+    ELEMENTS.clear()
+    ELEMENTS.update(new)
+    ACTIVE_CORE = core
 
 MEM_ELEMENT_RE = re.compile(r"^mem:0x([0-9A-Fa-f]+)\+(\d+)$")
 

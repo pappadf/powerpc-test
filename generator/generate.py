@@ -39,15 +39,20 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from generator.core import emit, vector  # noqa: E402
 from generator.core.harness import (  # noqa: E402
-    FootprintOverflow, Harness, HarnessError,
+    FootprintOverflow, Harness, HarnessError, harness_path, probe_core,
 )
 from generator.core.readset import analyze  # noqa: E402
 from generator.core.state import (  # noqa: E402
     WINDOW_BASE, State, derive_fpscr_summary, fill_window, in_window,
+    is_element, select_core,
 )
 from generator import binfill  # noqa: E402
 from generator.encodings import table  # noqa: E402
+from generator.encodings.extract import CORES, DEFAULT_CORE, table_path  # noqa: E402
 from generator.encodings.table import spr_number  # noqa: E402
+from generator.encodings.generate import (  # noqa: E402
+    TBR_NUMBERS, spr_field as enc_spr_field,
+)
 from generator.undefined import entries as undefined_map  # noqa: E402
 from generator.values import fp as fpvals  # noqa: E402
 from generator.values import integers as intvals  # noqa: E402
@@ -203,7 +208,18 @@ def build_state(rng: random.Random, seed: int) -> State:
         s.set(f"xer.{f}", rng.getrandbits(w))
     s.set("lr", DATA_BASE)
     s.set("ctr", rng.choice([0, 1, 2, 0xFFFFFFFF]))
-    s.set("mq", rng.choice(_INT_CORNERS))
+    # MQ is 601-only, and is seeded because the POWER holdover instructions
+    # that core keeps read and write it as an operand (mul/div, the *q
+    # shifts). No later core has it, nor anything like it: their
+    # implementation-specific registers -- the HIDs, the breakpoint pair, the
+    # performance monitor, the 750's L2 and thermal control -- are read by
+    # mfspr and by nothing else, so seeding them would add noise to the
+    # read-set analysis without making any instruction's result depend on
+    # them. The time base is the one exception and is deliberately left alone:
+    # it is timing state, frozen by the harness (generator/HARNESS.md §4), and
+    # a vector that pinned it would be making a timing claim.
+    if is_element("mq"):
+        s.set("mq", rng.choice(_INT_CORNERS))
     # `sc` with this magic in GPR0 is the harness halt convention, not an
     # architectural system call (spec/FORMAT.md §12 item 6). Never generate it.
     if s.regs.get("gpr0") == 0x46000D1E:
@@ -252,6 +268,15 @@ def candidate_opcodes(inst, rng: random.Random, count: int):
                 values[f.name] = rng.choice([0, 2, 4, 8, 12, 16, 18, 20])
             elif k == "sc_lo":
                 values[f.name] = 2  # the only defined encoding
+            elif k == "tbr":
+                # mftb's TBR field is encoded like an SPR field but names a
+                # two-element space: 268 (TBL) and 269 (TBU).  Drawing
+                # uniformly over ten bits, as the fallback below does, would
+                # name an unimplemented TBR ~998 times in 1000 and generate
+                # almost nothing but no-ops.  TBR_NUMBERS and spr_field are
+                # shared with generator/encodings/generate.py so the two
+                # candidate builders cannot disagree about the domain.
+                values[f.name] = enc_spr_field(rng.choice(TBR_NUMBERS))
             elif k in ("li", "bd"):
                 # Keep branch targets inside the window.
                 values[f.name] = rng.randrange(0, 64) & f.max
@@ -302,7 +327,7 @@ def build_context(inst, fields: dict, initial: State, result) -> dict:
         if key in ctx:
             ctx[f"{key}_value"] = initial.regs.get(f"{prefix}{ctx[key]}", 0)
 
-    ctx["mq_value"] = initial.regs.get("mq", 0)
+    ctx["mq_value"] = initial.regs.get("mq", 0)   # 0 on cores without an MQ
     ctx["xer_bc"] = initial.regs.get("xer.bc", 0)
     for bit in ("ve", "oe", "ue", "ze", "xe"):
         ctx[f"fpscr_{bit}"] = initial.regs.get(f"fpscr.{bit}", 0)
@@ -381,10 +406,15 @@ def invalid_forms(inst, rng: random.Random, count: int):
 
 def generate(
     mnemonic: str, count: int, seed: int, harness: Harness, tier: str = "smoke",
-    verbose: bool = False, tracker=None,
+    verbose: bool = False, tracker=None, core: str = DEFAULT_CORE,
 ):
-    """Generate verified vectors for one instruction. Returns (vectors, stats)."""
-    t = table.load()
+    """Generate verified vectors for one instruction. Returns (vectors, stats).
+
+    `core` selects the encoding table, and so which mnemonics exist and how
+    their fields decode. It must match the core `harness` was built for; main()
+    proves that with probe_core before getting here.
+    """
+    t = table.load(table_path(core))
     if mnemonic not in t.mnemonics():
         raise SystemExit(f"unknown instruction {mnemonic!r} (try --list)")
     inst = t[mnemonic]
@@ -558,10 +588,10 @@ def _report(name: str, stats: Counter) -> None:
 
 
 def _write(out: Path, mnemonic: str, tier: str, seed: int, version: str,
-           vectors: list, compress: bool) -> Path:
+           vectors: list, compress: bool, core: str) -> Path:
     prov = emit.build_provenance(
         instruction=mnemonic, tier=tier, count=len(vectors), seed=seed,
-        version=version, normative=(tier != "model-choice"),
+        version=version, normative=(tier != "model-choice"), core=core,
         # No allow_dirty: a released vector must be reproducible from a pushed
         # model commit (the submodule-pinning rule in CONTRIBUTING.md), so generation fails rather than stamping a
         # commit nobody else can check out. Pass allow_dirty=True explicitly
@@ -584,7 +614,13 @@ def main(argv=None) -> int:
     p.add_argument("--seed", "-s", type=int, default=1)
     p.add_argument("--tier", default="smoke")
     p.add_argument("--out", "-o", type=Path, help="output directory")
-    p.add_argument("--harness", type=Path, default=None)
+    p.add_argument("--core", choices=CORES, default=DEFAULT_CORE,
+                   help=f"which core to generate for (default {DEFAULT_CORE}). "
+                        "Selects the instruction table, the state vocabulary "
+                        "and, unless --harness says otherwise, the harness.")
+    p.add_argument("--harness", type=Path, default=None,
+                   help="harness binary (default: the one for --core). It is "
+                        "probed and must agree with --core.")
     p.add_argument("--version", default="0.1.0-dev")
     p.add_argument("--uncompressed", action="store_true")
     p.add_argument("--list", action="store_true", help="list known instructions")
@@ -593,7 +629,11 @@ def main(argv=None) -> int:
                    help="write the functional-bin fill report here (M3.7)")
     args = p.parse_args(argv)
 
-    known = sorted(table.load().mnemonics())
+    # The instruction set is per-core: the 601 has 206 encodings including the
+    # POWER holdovers, the 603 has 185 including tlbld/tlbli, the rest 183.
+    # Loading the wrong table would offer mnemonics the core decodes as
+    # illegal, and hide the ones it added.
+    known = sorted(table.load(table_path(args.core)).mnemonics())
     if args.list:
         print("\n".join(known))
         return 0
@@ -619,7 +659,31 @@ def main(argv=None) -> int:
     totals: Counter = Counter()
     written = 0
     tracker = binfill.BinTracker() if args.bin_report else None
-    kwargs = {"binary": args.harness} if args.harness else {}
+    # Which harness, and PROVE it is the core we were asked for.  A --harness
+    # pointing at another core would otherwise produce vectors decoded with
+    # one core's table, described with its vocabulary, and stamped with its
+    # name, while actually stepping a different processor -- wrong in a way
+    # nothing downstream could detect.  probe_core asks the binary itself
+    # rather than trusting its path.
+    binary = args.harness or harness_path(args.core)
+    if not Path(binary).exists():
+        print(f"harness not found: {binary}\n"
+              f"  build it with:  make harness CORE={args.core}",
+              file=sys.stderr)
+        return 2
+    actual = probe_core(binary)
+    if actual != args.core:
+        print(f"harness/core mismatch: --core {args.core} but {binary} "
+              f"is {actual or 'a core this generator does not know'}.\n"
+              f"  build the right one:  make harness CORE={args.core}",
+              file=sys.stderr)
+        return 2
+    kwargs = {"binary": binary}
+
+    # Switch the state vocabulary to this core, now that the harness has been
+    # proved to be it. Everything downstream -- State, the read-set analysis,
+    # the randomization envelope -- reads the module-level ELEMENTS this sets.
+    select_core(args.core)
     # One harness process for the entire run: startup is ~5 ms against ~14 us
     # per step, so a process per instruction would dominate the whole job.
     with Harness(**kwargs) as h:
@@ -627,7 +691,7 @@ def main(argv=None) -> int:
             try:
                 vectors, stats = generate(
                     mnemonic, args.count, args.seed, h, args.tier, args.verbose,
-                    tracker=tracker,
+                    tracker=tracker, core=args.core,
                 )
             except HarnessError as e:
                 # One instruction failing must not lose the rest of the tier.
@@ -641,7 +705,8 @@ def main(argv=None) -> int:
                 continue
             if args.out:
                 path = _write(args.out, mnemonic, args.tier, args.seed,
-                              args.version, vectors, not args.uncompressed)
+                              args.version, vectors, not args.uncompressed,
+                              args.core)
                 written += 1
                 if not whole_tier:
                     print(f"wrote {path} ({path.stat().st_size} bytes)")

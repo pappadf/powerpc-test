@@ -8,11 +8,72 @@
 #include "../src/util.h"
 #include "tap.h"
 
+/* Per-core element counts. The table is the union of all five cores; what
+ * each core actually has is the set ppc_elem_active() admits. These numbers
+ * are the same ones generator/core/state.py and spec/validate.py derive, and
+ * a mismatch between the three is exactly the drift this checks for. */
+static void test_core_membership(void)
+{
+    static const struct { ppc_core core; const char *name; int n; } expect[] = {
+        { PPC_CORE_P601,  "p601",  149 },
+        { PPC_CORE_P603,  "p603",  161 },
+        { PPC_CORE_P604,  "p604",  160 },
+        { PPC_CORE_P604E, "p604e", 164 },
+        { PPC_CORE_P750,  "p750",  167 },
+    };
+    ppc_core saved = ppc_active_core();
+    size_t k;
+    int i;
+
+    for (k = 0; k < sizeof expect / sizeof expect[0]; k++) {
+        int n = 0;
+        ppc_set_active_core(expect[k].core);
+        for (i = 0; i < PPC_NELEM; i++) {
+            if (ppc_elem_active(i)) {
+                n++;
+            }
+        }
+        if (n != expect[k].n) {
+            tap_failed++;
+            printf("  not ok: %s has %d active elements, expected %d\n",
+                   expect[k].name, n, expect[k].n);
+        }
+        tap_checks++;
+        CHECK(ppc_core_by_name(expect[k].name) == expect[k].core);
+        CHECK_STR(ppc_core_name(expect[k].core), expect[k].name);
+    }
+
+    /* The discriminating registers, each present on exactly the cores that
+     * have it -- these are what a wrong mask would get wrong quietly. */
+    ppc_set_active_core(PPC_CORE_P601);
+    CHECK(ppc_elem_active(PPC_E_MQ));          /* POWER holdover, 601 only  */
+    CHECK(!ppc_elem_active(PPC_E_TBU));        /* the 601 has no time base  */
+    CHECK(!ppc_elem_active(PPC_E_IBATU(0)));   /* its BAT array is unified  */
+    ppc_set_active_core(PPC_CORE_P603);
+    CHECK(!ppc_elem_active(PPC_E_MQ));
+    CHECK(ppc_elem_active(PPC_E_DMISS));       /* software table search     */
+    CHECK(!ppc_elem_active(PPC_E_DABR));       /* the 603 has no DABR       */
+    ppc_set_active_core(PPC_CORE_P604);
+    CHECK(ppc_elem_active(PPC_E_SDA));
+    CHECK(!ppc_elem_active(PPC_E_HID1));       /* the 604 has no HID1       */
+    ppc_set_active_core(PPC_CORE_P750);
+    CHECK(ppc_elem_active(PPC_E_L2CR));
+    CHECK(!ppc_elem_active(PPC_E_SDA));        /* the 750 has no SDA        */
+    CHECK(!ppc_elem_active(PPC_E_PIR));        /* nor a PIR                 */
+
+    /* An unknown name is rejected rather than defaulted. */
+    CHECK(ppc_core_by_name("p999") == (ppc_core)0);
+    CHECK(ppc_core_by_name(NULL) == (ppc_core)0);
+
+    ppc_set_active_core(saved);
+}
+
 static void test_table(void)
 {
     int i, j;
 
-    CHECK(PPC_NELEM == 149);
+    /* The union: the 601's 149 plus the post-601 cores' own state. */
+    CHECK(PPC_NELEM == 149 + 38);
 
     /* Names are unique and look up to themselves. */
     for (i = 0; i < PPC_NELEM; i++) {
@@ -331,6 +392,7 @@ static void test_mem(void)
 int main(void)
 {
     test_table();
+    test_core_membership();
     test_hex();
     test_hex_bytes();
     test_field_packing();

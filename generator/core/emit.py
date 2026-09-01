@@ -72,6 +72,7 @@ def build_provenance(
     normative: bool = True,
     generated: str | None = None,
     allow_dirty: bool = False,
+    core: str = "p601",
 ) -> dict:
     """Provenance header per FORMAT.md, read from the live repo state."""
     model_repo = REPO_ROOT / "powerpc-sail"
@@ -88,7 +89,17 @@ def build_provenance(
             "commit": _git_commit(REPO_ROOT),
             "version": version,
         },
-        "model": {"repo": "powerpc-sail", "commit": _git_commit(model_repo)},
+        # `core` is what makes the file self-describing: the architected
+        # state vocabulary, the implemented MSR bits and the exception vector
+        # table all differ between the cores the model covers, so a vector is
+        # only meaningful against the one it came from (FORMAT.md section 8).
+        # Always emitted, even for p601 -- a reader may DEFAULT to p601 when
+        # the key is absent, but a file this generator writes should say.
+        "model": {
+            "repo": "powerpc-sail",
+            "commit": _git_commit(model_repo),
+            "core": core,
+        },
         "seed": f"0x{seed:016X}",
         "generated": generated or datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "mem_window": mem_window or dict(DEFAULT_MEM_WINDOW),

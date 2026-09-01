@@ -1,5 +1,19 @@
-/* state.h — the complete PowerPC 601 architected state, as the vector format
- * names it.
+/* state.h — the architected state of every core the vector format covers,
+ * as the format names it.
+ *
+ * THE VOCABULARY IS PER-CORE.  The model covers five 32-bit PowerPC parts and
+ * their state is not the same set: the 601 has MQ, the RTC and one unified BAT
+ * array, while the 603, 604, 604e and 750 have the time base, split IBAT/DBAT
+ * arrays and their own breakpoint, performance monitor and thermal registers.
+ * The table below is their UNION, and each entry records which cores have it
+ * (`cores`).  A vector file names its core in provenance.model.core; the
+ * runner selects it with ppc_set_active_core() and then everything that walks
+ * the table -- randomization, the harness SET stream, comparison -- skips the
+ * elements that core does not have.
+ *
+ * Sending an element a core lacks is not a harmless extra: the harness
+ * answers ERR and the step is lost.  Comparing one would invent a difference
+ * out of a slot neither side ever writes.
  *
  * The canonical vocabulary is DECISIONS.md §3.  Every architected element has
  * exactly one flat name (§3.2), one width, and one index into `ppc_state.e[]`.
@@ -82,16 +96,48 @@ enum ppc_elem_id {
     PPC_E_EAR,
     /* SR0..SR15 ------------------------------------------------------- */
     PPC_E_SR0,
-    /* BATU0..3, BATL0..3 ---------------------------------------------- */
+    /* BATU0..3, BATL0..3 — the 601's ONE unified BAT array -------------- */
     PPC_E_BATU0 = PPC_E_SR0 + 16,
     PPC_E_BATL0 = PPC_E_BATU0 + 4,
     /* 601-specific ---------------------------------------------------- */
     PPC_E_MQ = PPC_E_BATL0 + 4,
+    /* Registers more than one core has, under one name each ------------ */
     PPC_E_HID0,
     PPC_E_HID1,
     PPC_E_IABR,
     PPC_E_DABR,
     PPC_E_PIR,
+    /* The time base — 603, 604, 604e, 750 ------------------------------ */
+    PPC_E_TBU,
+    PPC_E_TBL,
+    /* Split BAT arrays — 603, 604, 604e, 750 --------------------------- */
+    PPC_E_IBATU0,
+    PPC_E_IBATL0 = PPC_E_IBATU0 + 4,
+    PPC_E_DBATU0 = PPC_E_IBATL0 + 4,
+    PPC_E_DBATL0 = PPC_E_DBATU0 + 4,
+    /* Software table search — 603 only --------------------------------- */
+    PPC_E_DMISS = PPC_E_DBATL0 + 4,
+    PPC_E_IMISS,
+    PPC_E_DCMP,
+    PPC_E_ICMP,
+    PPC_E_HASH1,
+    PPC_E_HASH2,
+    PPC_E_RPA,
+    /* Performance monitor — 604, 604e, 750 ----------------------------- */
+    PPC_E_MMCR0,
+    PPC_E_MMCR1,
+    PPC_E_PMC1,
+    PPC_E_PMC2,
+    PPC_E_PMC3,
+    PPC_E_PMC4,
+    PPC_E_SIA,
+    PPC_E_SDA,
+    /* L2 and thermal — 750 only ---------------------------------------- */
+    PPC_E_L2CR,
+    PPC_E_THRM1,
+    PPC_E_THRM2,
+    PPC_E_THRM3,
+    PPC_E_ICTC,
     /* Hidden state: the lwarx/stwcx. reservation.  Valid flag only — the
      * 601 does not model a reserved address (DECISIONS.md §1). */
     PPC_E_RESERVATION,
@@ -106,6 +152,10 @@ enum ppc_elem_id {
 #define PPC_E_SR(i)    (PPC_E_SR0 + (int)(i))
 #define PPC_E_BATU(i)  (PPC_E_BATU0 + (int)(i))
 #define PPC_E_BATL(i)  (PPC_E_BATL0 + (int)(i))
+#define PPC_E_IBATU(i) (PPC_E_IBATU0 + (int)(i))
+#define PPC_E_IBATL(i) (PPC_E_IBATL0 + (int)(i))
+#define PPC_E_DBATU(i) (PPC_E_DBATU0 + (int)(i))
+#define PPC_E_DBATL(i) (PPC_E_DBATL0 + (int)(i))
 
 /* First and last FPSCR field id, for iteration. */
 #define PPC_E_FPSCR_FIRST PPC_E_FPSCR_FX
@@ -119,18 +169,62 @@ typedef enum {
     PPC_CLASS_HELD   = 1  /* excluded: held at vector value or safe default   */
 } ppc_elem_class;
 
+/* Which core a vector file describes.  The bit values are used as a mask in
+ * ppc_elem_info.cores, so they must stay powers of two. */
+typedef enum {
+    PPC_CORE_P601  = 1,
+    PPC_CORE_P603  = 2,
+    PPC_CORE_P604  = 4,
+    PPC_CORE_P604E = 8,
+    PPC_CORE_P750  = 16
+} ppc_core;
+
+/* Every core, for the elements the architecture gives all of them. */
+#define PPC_CORE_ALL   (PPC_CORE_P601 | PPC_CORE_P603 | PPC_CORE_P604 | \
+                        PPC_CORE_P604E | PPC_CORE_P750)
+/* The four that share the architected 32-bit OEA facilities the 601 predates. */
+#define PPC_CORE_PPC32 (PPC_CORE_P603 | PPC_CORE_P604 | PPC_CORE_P604E | \
+                        PPC_CORE_P750)
+
 typedef struct {
     const char    *name;  /* flat name, DECISIONS.md §3.2 */
     unsigned char  bits;  /* width in bits                */
     unsigned char  pos;   /* LSB position inside the containing packed
                            * register (CR/XER/FPSCR); 0 for whole registers */
     unsigned char  cls;   /* ppc_elem_class */
+    unsigned char  cores; /* mask of ppc_core values that have this element */
 } ppc_elem_info;
 
 extern const ppc_elem_info ppc_elems[PPC_NELEM];
 
-/* Look up an element by flat name.  Returns the id, or -1. */
+/* Look up an element by flat name.  Returns the id, or -1.  The lookup is
+ * over the whole union: use ppc_elem_active() to ask whether the ACTIVE core
+ * actually has it. */
 int ppc_elem_by_name(const char *name);
+
+/* --- the active core ---------------------------------------------------- *
+ *
+ * Set once per vector file, from provenance.model.core, before any state is
+ * built or compared.  A module-level setting rather than a parameter on
+ * every function because the runner processes one file at a time and every
+ * table walk needs it; threading it through would touch each of them anyway.
+ */
+void     ppc_set_active_core(ppc_core core);
+ppc_core ppc_active_core(void);
+
+/* Does the ACTIVE core have this element?  False for a name that belongs to
+ * another core -- `mq` on a 750, `tbu` on a 601. */
+int ppc_elem_active(int id);
+
+/* Parse a core name ("p601" ... "p750").  Returns 0 if unrecognised. */
+ppc_core ppc_core_by_name(const char *name);
+
+/* The core's name, for diagnostics. */
+const char *ppc_core_name(ppc_core core);
+
+/* The default when provenance does not say: every file released before the
+ * model covered more than one core is a 601 file (FORMAT.md §8). */
+#define PPC_CORE_DEFAULT PPC_CORE_P601
 
 /* Mask of the low `bits` bits. */
 uint64_t ppc_elem_mask(unsigned bits);

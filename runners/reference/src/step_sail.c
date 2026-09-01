@@ -295,6 +295,11 @@ static int sail_step(ppc_backend *self, const ppc_vector *vec,
     fputs("RESET\n", p->to);
     for (id = 0; id < PPC_NELEM; id++) {
         char hex[24];
+        /* Only what THIS core has: the harness answers ERR for an element it
+         * does not know, which would lose the whole step. */
+        if (!ppc_elem_active(id)) {
+            continue;
+        }
         hex_format(hex, sizeof(hex), in->e[id], ppc_elems[id].bits);
         fprintf(p->to, "SET %s %s\n", ppc_elems[id].name, hex);
     }

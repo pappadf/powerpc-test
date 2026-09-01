@@ -100,7 +100,7 @@ static unsigned long count_differences(const ppc_vector *v,
 
     for (id = 0; id < PPC_NELEM; id++) {
         uint64_t expect;
-        if (v->undef[id]) {
+        if (v->undef[id] || !ppc_elem_active(id)) {
             continue;
         }
         expect = v->fin_present[id] ? v->fin_value[id] : pre->e[id];
@@ -157,8 +157,8 @@ int ppc_compare(const ppc_vector *v, const ppc_state *pre,
     for (id = 0; id < PPC_NELEM; id++) {
         uint64_t    expect;
         const char *cat;
-        if (v->undef[id]) {
-            continue; /* category (b): never checked */
+        if (v->undef[id] || !ppc_elem_active(id)) {
+            continue; /* (b) undefined, or not this core's state at all */
         }
         if (v->fin_present[id]) {
             expect = v->fin_value[id];

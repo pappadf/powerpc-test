@@ -33,6 +33,58 @@ def harness_path(core: str = DEFAULT_CORE) -> Path:
 
 DEFAULT_HARNESS = harness_path()
 
+#: How to tell which core a harness was built for, by asking IT rather than
+#: trusting its file name.
+#:
+#: The protocol has no "which core are you" command (generator/HARNESS.md
+#: section 2), but it does not need one: `SET <elem>` fails with ERR for an
+#: element the build does not have, and the implementation-specific tail of
+#: the vocabulary differs between every pair of cores. So seven probes
+#: fingerprint all five uniquely.
+#:
+#: This matters because the alternative -- believing a --harness path -- is
+#: how you generate 601-shaped vectors from a 750 and label them p601: the
+#: table would decode `lscbx`, the vocabulary would omit `tbu`, and nothing
+#: would fail. Silently wrong, in a project whose product is a reference.
+#:
+#: (has, has-not) for each core. Every element named here is 32 bits and
+#: settable, so a probe costs one RESET and one SET.
+_CORE_FINGERPRINT: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
+    "p601":  (("mq", "dabr", "hid1"), ("tbu", "dmiss", "sda", "l2cr")),
+    "p603":  (("tbu", "dmiss", "hid1"), ("mq", "dabr", "sda", "l2cr")),
+    "p604":  (("tbu", "dabr", "sda"), ("mq", "dmiss", "hid1", "l2cr")),
+    "p604e": (("tbu", "dabr", "sda", "hid1"), ("mq", "dmiss", "l2cr")),
+    "p750":  (("tbu", "dabr", "hid1", "l2cr"), ("mq", "dmiss", "sda")),
+}
+
+_PROBE_ELEMENTS = sorted({e for has, hasnt in _CORE_FINGERPRINT.values()
+                          for e in has + hasnt})
+
+
+def probe_core(binary: Path | str) -> str | None:
+    """Which core this harness was built for, or None if nothing matches.
+
+    None means the harness is not one this generator knows -- a newer core,
+    or a build whose vocabulary has moved. The caller should refuse rather
+    than guess, for the reason in _CORE_FINGERPRINT.
+    """
+    binary = Path(binary)
+    cmds = "".join(f"RESET\nSET {e} 0x00000000\n" for e in _PROBE_ELEMENTS)
+    proc = subprocess.run(
+        [str(binary)], input=cmds + "QUIT\n",
+        capture_output=True, text=True, timeout=60,
+    )
+    # One ERR line per rejected SET, naming the element it rejected.
+    rejected = {
+        part for line in proc.stdout.splitlines() if line.startswith("ERR")
+        for part in line.split() if part in set(_PROBE_ELEMENTS)
+    }
+    present = set(_PROBE_ELEMENTS) - rejected
+    for core, (has, hasnt) in _CORE_FINGERPRINT.items():
+        if set(has) <= present and not (set(hasnt) & present):
+            return core
+    return None
+
 
 @dataclass
 class Access:
