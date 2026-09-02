@@ -129,10 +129,13 @@ Therefore:
 
   ```
   VX  = VXSNAN | VXISI | VXIDI | VXZDZ | VXIMZ | VXVC | VXCVI
+        | VXSOFT | VXSQRT                       (post-601 cores only)
   FEX = (VX & VE) | (OX & OE) | (UX & UE) | (ZX & ZE) | (XX & XE)
   ```
 
-  (VXSOFT and VXSQRT are unimplemented on the 601 and have no element names.)
+  (VXSOFT and VXSQRT are unimplemented on the 601, where they have no
+  element names and contribute nothing; on every later core they are
+  ordinary sticky invalid-operation bits and join the OR — FORMAT.md §3.3.)
 
 Randomizing them independently produces an initial state no 601 can be in —
 `VX = 0` while `VXSNAN = 1` — and any implementation that derives them, as the
@@ -165,6 +168,7 @@ and because several of these elements silently change instruction outcomes.
 | `ear` | `0x00000000` | `EAR[E]` gates `eciwx`/`ecowx`: with `E = 0` they take a DSI with DSISR bit 11, with `E = 1` they reach an unmodelled device. |
 | `dec` | `0x00000000` | Free-runs on real silicon; a decrementer that reaches zero with `MSR[EE] = 1` delivers an asynchronous exception, which is out of scope. |
 | `rtcu`, `rtcl` | `0x00000000` | Free-run on real silicon. |
+| `fpscr.ni` | `0x0` | Post-601 cores only. Enables the non-IEEE mode, whose semantics (flushing denormalized results) the model does not implement — the bit is state only. A randomized `NI = 1` would make an implementation that honours the mode diverge from a vector asserting IEEE results. `vxsoft` and `vxsqrt`, by contrast, are ordinary randomizable sticky bits (§3.2.1). |
 | `reservation` | `{"valid": false}` | A stray reservation changes `stwcx.` from "fails, writes CR0" to "stores". Not randomizable in either direction. |
 | `DEC_pending`, `ext_int_pending` | `false` | Model-internal latches, not representable in v1 (FORMAT.md §12). Vectors do not test asynchronous interrupt delivery. |
 | Memory outside the window | untouched | The harness's own code, stack and handlers live there. |

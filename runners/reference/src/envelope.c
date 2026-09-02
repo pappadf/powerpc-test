@@ -127,7 +127,15 @@ void ppc_envelope_build(ppc_state *st, const ppc_vector *v,
               || ppc_state_get(st, PPC_E_FPSCR_VXZDZ)
               || ppc_state_get(st, PPC_E_FPSCR_VXIMZ)
               || ppc_state_get(st, PPC_E_FPSCR_VXVC)
-              || ppc_state_get(st, PPC_E_FPSCR_VXCVI);
+              || ppc_state_get(st, PPC_E_FPSCR_VXCVI)
+              /* On the post-601 cores VXSOFT and VXSQRT are implemented
+               * sticky bits that VX summarizes like the rest (RUNNING.md
+               * 3.2.1); on the 601 they are inactive elements the
+               * randomizer never touched, so reading them adds nothing. */
+              || (ppc_elem_active(PPC_E_FPSCR_VXSOFT)
+                  && ppc_state_get(st, PPC_E_FPSCR_VXSOFT))
+              || (ppc_elem_active(PPC_E_FPSCR_VXSQRT)
+                  && ppc_state_get(st, PPC_E_FPSCR_VXSQRT));
         int fex = (vx && ppc_state_get(st, PPC_E_FPSCR_VE))
                || (ppc_state_get(st, PPC_E_FPSCR_OX) && ppc_state_get(st, PPC_E_FPSCR_OE))
                || (ppc_state_get(st, PPC_E_FPSCR_UX) && ppc_state_get(st, PPC_E_FPSCR_UE))

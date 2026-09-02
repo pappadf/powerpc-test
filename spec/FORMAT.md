@@ -274,15 +274,15 @@ From the `Fpscr` bitfield in `model/ppc_regs.sail`:
 | `fr` | 18 | 1 | 13 |
 | `fi` | 17 | 1 | 14 |
 | `fprf` | 16..12 | 5 | 15–19 |
-| `vxsoft` | 10 | 1 | 21 | *(post-601 cores only)* |
-| `vxsqrt` | 9 | 1 | 22 | *(post-601 cores only)* |
+| `vxsoft` | 10 | 1 | 21 *(post-601 cores only)* |
+| `vxsqrt` | 9 | 1 | 22 *(post-601 cores only)* |
 | `vxcvi` | 8 | 1 | 23 |
 | `ve` | 7 | 1 | 24 |
 | `oe` | 6 | 1 | 25 |
 | `ue` | 5 | 1 | 26 |
 | `ze` | 4 | 1 | 27 |
 | `xe` | 3 | 1 | 28 |
-| `ni` | 2 | 1 | 29 | *(post-601 cores only)* |
+| `ni` | 2 | 1 | 29 *(post-601 cores only)* |
 | `rn` | 1..0 | 2 | 30–31 |
 
 `fpcc` is **not** a field name in this format. The model declares `FPCC` as
