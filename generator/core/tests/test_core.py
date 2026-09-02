@@ -98,6 +98,57 @@ class TestStateVocabulary(unittest.TestCase):
         with self.assertRaises(KeyError):
             state.State().set("nosuchreg", 1)
 
+    def test_fpscr_vocabulary_is_per_core(self):
+        """VXSOFT/VXSQRT/NI exist on every core but the 601 (MPCFPE32B
+        Table 2-4 against MPC601UM Table 2-1), spliced in the harness's
+        registration order -- bit order."""
+        e601 = state.elements_for("p601")
+        for name in ("fpscr.vxsoft", "fpscr.vxsqrt", "fpscr.ni"):
+            self.assertNotIn(name, e601)
+        for core in ("p603", "p604", "p604e", "p750"):
+            e = state.elements_for(core)
+            names = list(e)
+            for name in ("fpscr.vxsoft", "fpscr.vxsqrt", "fpscr.ni"):
+                self.assertIn(name, e, core)
+                self.assertEqual(e[name], 1)
+            # bit order: fprf > vxsoft(10) > vxsqrt(9) > vxcvi(8), xe > ni(2) > rn
+            self.assertLess(names.index("fpscr.fprf"),
+                            names.index("fpscr.vxsoft"))
+            self.assertLess(names.index("fpscr.vxsoft"),
+                            names.index("fpscr.vxsqrt"))
+            self.assertLess(names.index("fpscr.vxsqrt"),
+                            names.index("fpscr.vxcvi"))
+            self.assertLess(names.index("fpscr.xe"), names.index("fpscr.ni"))
+            self.assertLess(names.index("fpscr.ni"), names.index("fpscr.rn"))
+
+    def test_vxsoft_vxsqrt_summarize_into_vx_on_later_cores(self):
+        """On the cores that implement them they are ordinary invalid-
+        operation bits: VX is their OR too. On the 601 they are not
+        elements and cannot contribute."""
+        saved = state.ACTIVE_CORE
+        try:
+            state.select_core("p604")
+            regs = {"fpscr.vxsoft": 1}
+            state.derive_fpscr_summary(regs)
+            self.assertEqual(regs["fpscr.vx"], 1)
+            state.select_core("p601")
+            regs = {"fpscr.vxsoft": 1}   # stale key: not an element here
+            state.derive_fpscr_summary(regs)
+            self.assertEqual(regs["fpscr.vx"], 0)
+        finally:
+            state.select_core(saved)
+
+    def test_ni_is_not_randomizable(self):
+        """The model carries NI as state without the non-IEEE mode's
+        semantics, so a runner must not randomize it."""
+        saved = state.ACTIVE_CORE
+        try:
+            state.select_core("p750")
+            self.assertFalse(state.is_randomizable("fpscr.ni"))
+            self.assertTrue(state.is_randomizable("fpscr.vxsqrt"))
+        finally:
+            state.select_core(saved)
+
     def test_state_diff(self):
         a, b = state.State(), state.State()
         a.set("gpr3", 5)

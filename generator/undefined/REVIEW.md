@@ -85,10 +85,15 @@ The map records `bit_mask = 0x000003E0` so option 3 costs nothing later.
 
 Entry: `lwarx_stwcx_misaligned_not_crossing` (confidence `review`).
 
-`ppc_insts_cache.sail:55-65` quotes the manual: a misaligned `lwarx`/`stwcx.`
-EA "raises the alignment exception only if the load crosses a page boundary,
-and is otherwise **boundedly undefined**". The model performs the access as
-written.
+The model (ppc_insts_cache.sail) executes a misaligned `lwarx`/`stwcx.` on
+the **601** as written unless one of its boundary rules fires, in which case
+the alignment exception is the defined outcome; on every later core a
+misaligned EA faults outright (§4.5.6), which is defined and must be
+asserted, so the entry is now gated to `core == "p601"` and to EAs where no
+boundary rule fires (no 256 MB crossing; no 4 KB crossing with MSR[DT]
+set — the predicate's original form tested only the 4 KB crossing and
+ignored MSR[DT], which is how an externally reported reservation-less
+`stwcx.` at 0xFFFFFFFE shipped asserting cr0).
 
 "Boundedly undefined" is a statement about the *instruction*, not about a
 particular output, so deciding **which** outputs to mark is a judgement. The

@@ -44,7 +44,7 @@ Options:
 
 | Option | Meaning |
 |---|---|
-| `--elements` | print every element name, in canonical order, and exit (149 lines) |
+| `--elements` | print every element name, in canonical order, and exit (149 lines on the 601; the later cores add their own registers and the post-601 FPSCR bits — 164/163/167/170 for p603/p604/p604e/p750) |
 | `--help` | usage |
 
 The coverage binary takes three more; see §6.
@@ -157,7 +157,7 @@ A vector that wants any of these different sets them explicitly, which is what
 Exactly the lines of DECISIONS §4.2, in the order listed there:
 
 ```
-S <elem> <hex>            every element of §3.2, in canonical order (149 lines)
+S <elem> <hex>            every element of §3.2, in canonical order (149 lines on the 601)
 M <addr> <hexbytes>       every byte range the step changed, coalesced
 FW <elem>                 every element the step wrote
 FMR <addr> <width>        every data read,  width in bytes, decimal
@@ -566,7 +566,7 @@ rather than anything per step. (The absolute numbers are lower than the 73 000
 above because the machine was busier; the comparison is the point, not the
 level.)
 
-The response is dominated by the 149 `S` lines — 2.9 kB of the ~3 kB. A future
+The response is dominated by the per-core `S` lines (149 on the 601) — 2.9 kB of the ~3 kB. A future
 protocol revision that let a caller ask for only the elements it cares about
 would be the single biggest win available, and would not change anything else
 here.

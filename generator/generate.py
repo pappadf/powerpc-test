@@ -42,6 +42,7 @@ from generator.core.harness import (  # noqa: E402
     FootprintOverflow, Harness, HarnessError, harness_path, probe_core,
 )
 from generator.core.readset import analyze  # noqa: E402
+from generator.core import state as state_mod  # noqa: E402
 from generator.core.state import (  # noqa: E402
     WINDOW_BASE, State, derive_fpscr_summary, fill_window, in_window,
     is_element, select_core,
@@ -187,6 +188,44 @@ def source_registers(inst, fields: dict) -> set[str]:
     return out
 
 
+# Instructions that compute a data effective address the step result can
+# fail to show. The window check below inspects the accesses the model
+# PERFORMED, and these are exactly the forms that can compute an EA and then
+# legitimately touch nothing -- stwcx. with a clear reservation stores
+# nothing (§5.4.3), the cache-control hints are no-ops in the model, and
+# eciwx/ecowx can fault or no-op before any access. A candidate like that
+# used to sail through the check and ship an out-of-window EA: the shipped
+# smoke tier's six stwcx. vectors all did (one of them inside the reserved
+# exception-vector page), and an external 601 core caught one at 0xFFFFFFFE,
+# where a conforming implementation takes the 256 MB-crossing alignment
+# exception the vector said would not happen. FORMAT.md §7.2 is categorical
+# -- "every data effective address" lies inside the window -- so the EA is
+# recomputed here, the way the model forms it, and checked no matter what
+# the step did.
+#
+# All nine are X-forms: EA = (rA|0) + (rB). The string forms are NOT here:
+# a zero-length lswx/stswx "cannot fault ... the check is skipped rather
+# than run on n = 0" (the model, quoting §5.4.3), so its EA is dead; a
+# nonzero-length one always accesses and is checked the ordinary way.
+_EA_XFORM_MNEMONICS = frozenset({
+    "stwcx.", "dcbt", "dcbtst", "dcbst", "dcbf", "dcbi", "dcbz", "icbi",
+    "eciwx", "ecowx",
+})
+
+
+def derived_ea(inst, field_values: dict, initial: State) -> int | None:
+    """The X-form EA of a window-rule-carrying candidate, or None."""
+    if inst.mnemonic not in _EA_XFORM_MNEMONICS:
+        return None
+    ra = field_values.get("rA")
+    rb = field_values.get("rB")
+    if ra is None or rb is None:  # pragma: no cover - all nine are X-forms
+        return None
+    base = initial.regs.get(f"gpr{ra}", 0) if ra else 0
+    index = initial.regs.get(f"gpr{rb}", 0)
+    return (base + index) & 0xFFFF_FFFF
+
+
 def build_state(rng: random.Random, seed: int) -> State:
     """A fully-specified input state for one candidate."""
     s = State()
@@ -328,6 +367,12 @@ def build_context(inst, fields: dict, initial: State, result) -> dict:
             ctx[f"{key}_value"] = initial.regs.get(f"{prefix}{ctx[key]}", 0)
 
     ctx["mq_value"] = initial.regs.get("mq", 0)   # 0 on cores without an MQ
+    # Which core, and whether data translation is on: the undefined map's
+    # verdicts are per-core (a misaligned stwcx. is boundedly undefined on
+    # the 601 and a defined alignment exception on every later core), and
+    # the 601's boundary rules depend on MSR[DT].
+    ctx["core"] = state_mod.ACTIVE_CORE
+    ctx["msr_dt"] = (initial.regs.get("msr", 0) >> 4) & 1
     ctx["xer_bc"] = initial.regs.get("xer.bc", 0)
     for bit in ("ve", "oe", "ue", "ze", "xe"):
         ctx[f"fpscr_{bit}"] = initial.regs.get(f"fpscr.{bit}", 0)
@@ -439,6 +484,24 @@ def generate(
             baseline = harness.step(initial, word)
             if any(not in_window(acc.addr, acc.width)
                    for acc in baseline.data_accesses()):
+                stats["out-of-window"] += 1
+                continue
+            # The EA the instruction computed, whether or not it was used
+            # (see _EA_XFORM_MNEMONICS above). Checked at full operand width:
+            # an EA whose access would poke past the window edge is as
+            # unusable as one wholly outside it.
+            ea = derived_ea(inst, field_values, initial)
+            if ea is not None and not in_window(ea, 4):
+                stats["out-of-window"] += 1
+                continue
+            # Address-derived outputs are window-confined too (FORMAT.md
+            # §7.2 names `dar` explicitly): an exception's DAR carries the
+            # faulting EA, and a vector asserting one outside the window
+            # reaches state the window contract says no vector touches. The
+            # shipped lmw/ecowx smoke vectors shipped DARs like 0xFFFFFFD2
+            # before this check existed.
+            if "dar" in baseline.writes and not in_window(
+                    baseline.final.regs.get("dar", 0)):
                 stats["out-of-window"] += 1
                 continue
             # A data access may not overlap the four opcode bytes at `cia`.

@@ -68,12 +68,16 @@ enum ppc_elem_id {
     PPC_E_FPSCR_FR,
     PPC_E_FPSCR_FI,
     PPC_E_FPSCR_FPRF,
+    /* Post-601 cores only (MPCFPE32B Table 2-4; FORMAT.md 3.3) */
+    PPC_E_FPSCR_VXSOFT,
+    PPC_E_FPSCR_VXSQRT,
     PPC_E_FPSCR_VXCVI,
     PPC_E_FPSCR_VE,
     PPC_E_FPSCR_OE,
     PPC_E_FPSCR_UE,
     PPC_E_FPSCR_ZE,
     PPC_E_FPSCR_XE,
+    PPC_E_FPSCR_NI,     /* post-601 cores only */
     PPC_E_FPSCR_RN,
     /* Scalars --------------------------------------------------------- */
     PPC_E_CIA,

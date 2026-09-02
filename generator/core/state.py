@@ -32,11 +32,25 @@ from dataclasses import dataclass, field
 # §3.3; only the widths matter here, since the harness does the bit packing.
 # `fpcc` is deliberately absent: it is fprf[3:0], and listing both would let a
 # vector pin the same bits twice with contradictory values.
+#
+# This is the 601's set. VXSOFT (manual bit 21), VXSQRT (22) and NI (29) are
+# "not implemented in the 601" (MPC601UM Table 2-1) but exist on every later
+# core (MPCFPE32B Table 2-4; core_fpscr_implemented in the model), so
+# elements_for() splices them in for those cores -- in the harness's
+# registration order, which is bit order: vxsoft/vxsqrt between fprf and
+# vxcvi, ni between xe and rn.
 FPSCR_FIELDS = {
     "fx": 1, "fex": 1, "vx": 1, "ox": 1, "ux": 1, "zx": 1, "xx": 1,
     "vxsnan": 1, "vxisi": 1, "vxidi": 1, "vxzdz": 1, "vximz": 1, "vxvc": 1,
     "fr": 1, "fi": 1, "fprf": 5, "vxcvi": 1,
     "ve": 1, "oe": 1, "ue": 1, "ze": 1, "xe": 1, "rn": 2,
+}
+
+#: The post-601 additions: element name -> (insert before, width).
+FPSCR_FIELDS_PPC32 = {
+    "fpscr.vxsoft": ("fpscr.vxcvi", 1),
+    "fpscr.vxsqrt": ("fpscr.vxcvi", 1),
+    "fpscr.ni": ("fpscr.rn", 1),
 }
 
 XER_FIELDS = {"so": 1, "ov": 1, "ca": 1, "cmpb": 8, "bc": 7}
@@ -131,7 +145,13 @@ def elements_for(core: str = DEFAULT_CORE) -> dict[str, int]:
     """The full element vocabulary for one core, common part first."""
     if core not in CORE_ELEMENTS:
         raise ValueError(f"unknown core {core!r}; known: {', '.join(CORES)}")
-    e = dict(COMMON_ELEMENTS)
+    e: dict[str, int] = {}
+    for name, w in COMMON_ELEMENTS.items():
+        if core != "p601":
+            for extra, (before, width) in FPSCR_FIELDS_PPC32.items():
+                if name == before:
+                    e[extra] = width
+        e[name] = w
     # `reservation` is the last common element and stays last overall, so the
     # core's own registers are spliced in ahead of it.
     reservation = e.pop("reservation")
@@ -214,6 +234,13 @@ _NON_RANDOMIZABLE_EXACT = {
     # against `mtfsb0`/`mtfsb1` by an external 601 core, and it would have hit
     # every FPSCR-touching instruction as the tier grew.
     "fpscr.vx", "fpscr.fex",
+    # NI (post-601 cores) enables the non-IEEE mode, whose semantics --
+    # flushing denormalized results -- the model does not implement: the bit
+    # is state only (powerpc-sail README). A randomized NI = 1 would make an
+    # implementation that honours the mode diverge from a vector asserting
+    # IEEE results, so it stays at the vector-specified value (0 unless a
+    # vector deliberately sets it).
+    "fpscr.ni",
 }
 
 
@@ -271,10 +298,13 @@ def fill_window(
     state.write_bytes(base, bytes(rng.getrandbits(8) for _ in range(size)))
 
 
-# The invalid-operation bits VX summarizes: MPC601UM manual bits 7-12 and
-# 21-23 (`fpscr_invalid_bits = 0x01F80100` in model/ppc_insts_fp.sail). VXSOFT
-# and VXSQRT are unimplemented on the 601 and so are not named elements.
-_VX_INPUTS = ("vxsnan", "vxisi", "vxidi", "vxzdz", "vximz", "vxvc", "vxcvi")
+# The invalid-operation bits VX summarizes: manual bits 7-12 and 21-23
+# (`fpscr_invalid_bits` in model/ppc_insts_fp.sail). VXSOFT and VXSQRT are
+# unimplemented on the 601 and are not elements there; on the later cores
+# they are, and they summarize like the rest -- derive_fpscr_summary consults
+# the ACTIVE vocabulary so the same code serves both.
+_VX_INPUTS = ("vxsnan", "vxisi", "vxidi", "vxzdz", "vximz", "vxvc", "vxcvi",
+              "vxsoft", "vxsqrt")
 
 # The (exception, enable) pairs FEX summarizes.
 _FEX_PAIRS = (("ox", "oe"), ("ux", "ue"), ("zx", "ze"), ("xx", "xe"))
@@ -294,7 +324,8 @@ def derive_fpscr_summary(regs: dict[str, int]) -> None:
     the randomizer's choice rather than on the implementation's behaviour. An
     external 601 core hit exactly that on `mtfsb0`/`mtfsb1`.
     """
-    vx = any(regs.get(f"fpscr.{n}", 0) for n in _VX_INPUTS)
+    vx = any(regs.get(f"fpscr.{n}", 0) for n in _VX_INPUTS
+             if f"fpscr.{n}" in ELEMENTS)
     regs["fpscr.vx"] = int(vx)
     regs["fpscr.fex"] = int(
         (vx and regs.get("fpscr.ve", 0))

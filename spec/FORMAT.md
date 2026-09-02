@@ -274,12 +274,15 @@ From the `Fpscr` bitfield in `model/ppc_regs.sail`:
 | `fr` | 18 | 1 | 13 |
 | `fi` | 17 | 1 | 14 |
 | `fprf` | 16..12 | 5 | 15–19 |
+| `vxsoft` | 10 | 1 | 21 | *(post-601 cores only)* |
+| `vxsqrt` | 9 | 1 | 22 | *(post-601 cores only)* |
 | `vxcvi` | 8 | 1 | 23 |
 | `ve` | 7 | 1 | 24 |
 | `oe` | 6 | 1 | 25 |
 | `ue` | 5 | 1 | 26 |
 | `ze` | 4 | 1 | 27 |
 | `xe` | 3 | 1 | 28 |
+| `ni` | 2 | 1 | 29 | *(post-601 cores only)* |
 | `rn` | 1..0 | 2 | 30–31 |
 
 `fpcc` is **not** a field name in this format. The model declares `FPCC` as
@@ -287,8 +290,15 @@ sail bits 15..12, which is a sub-range of `FPRF` (16..12) — the same storage
 under two names. Vectors MUST use `fprf` only; `fpcc` is `fprf[3:0]`. Listing
 both would create two ways to state the same fact and two ways to disagree.
 
-Sail bits 10, 9 and 2 (manual 21 `VXSOFT`, 22 `VXSQRT`, 29 `NI`) are not
-implemented on the 601 and MUST NOT be listed under any name.
+`vxsoft`, `vxsqrt` and `ni` (sail bits 10, 9 and 2; manual 21, 22 and 29)
+are per-core names: the 601 does not implement them (MPC601UM Table 2-1) and
+they MUST NOT appear in a p601 vector under any name, while every later core
+does (MPCFPE32B Table 2-4; `core_fpscr_implemented` in the model) and their
+vectors list them like any other field. `vxsoft` and `vxsqrt` are ordinary
+sticky invalid-operation bits there — VX summarizes them, and their 0→1
+transitions set FX. `ni` is the non-IEEE mode enable, which the model carries
+as state only: the mode's semantics (flushing denormalized results) are not
+modelled, so `ni` is not runner-randomizable and vectors pin it.
 
 ### 3.4 The reservation has no address in v1
 

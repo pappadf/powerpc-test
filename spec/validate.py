@@ -123,12 +123,30 @@ INDEXED = _indexed(DEFAULT_CORE)
 
 XER_FIELDS = {"so": 1, "ov": 1, "ca": 1, "cmpb": 8, "bc": 7}
 
+# The 601's FPSCR fields. VXSOFT (manual bit 21), VXSQRT (22) and NI (29)
+# are unimplemented there (MPC601UM Table 2-1) but exist on every later core
+# (MPCFPE32B Table 2-4), so the vocabulary is per-core -- fpscr_fields()
+# splices them in, in bit order (FORMAT.md 3.3).
 FPSCR_FIELDS = {
     "fx": 1, "fex": 1, "vx": 1, "ox": 1, "ux": 1, "zx": 1, "xx": 1,
     "vxsnan": 1, "vxisi": 1, "vxidi": 1, "vxzdz": 1, "vximz": 1, "vxvc": 1,
     "fr": 1, "fi": 1, "fprf": 5, "vxcvi": 1,
     "ve": 1, "oe": 1, "ue": 1, "ze": 1, "xe": 1, "rn": 2,
 }
+
+
+def fpscr_fields(core=DEFAULT_CORE):
+    if core == "p601":
+        return FPSCR_FIELDS
+    out = {}
+    for f, w in FPSCR_FIELDS.items():
+        if f == "vxcvi":
+            out["vxsoft"] = 1
+            out["vxsqrt"] = 1
+        if f == "rn":
+            out["ni"] = 1
+        out[f] = w
+    return out
 
 def state_keys(core=DEFAULT_CORE):
     return (set(_scalars(core)) | set(_indexed(core))
@@ -163,7 +181,7 @@ def flat_order(core=DEFAULT_CORE):
         + [f"fpr{i}" for i in range(32)]
         + [f"cr{i}" for i in range(8)]
         + [f"xer.{f}" for f in ("so", "ov", "ca", "cmpb", "bc")]
-        + [f"fpscr.{f}" for f in FPSCR_FIELDS]
+        + [f"fpscr.{f}" for f in fpscr_fields(core)]
         + ["cia", "nia", "lr", "ctr", "msr", "srr0", "srr1", "dar", "dsisr"]
         + [f"sprg{i}" for i in range(4)]
         + ["dec", "sdr1", "ear"]
@@ -338,7 +356,7 @@ def check_state(rep, where, state, lenient, core=DEFAULT_CORE):
                 present.add(f"{key}{int(idx)}")
 
         elif key in ("xer", "fpscr"):
-            table = XER_FIELDS if key == "xer" else FPSCR_FIELDS
+            table = XER_FIELDS if key == "xer" else fpscr_fields(core)
             if not isinstance(val, dict):
                 rep.err(sub, "must be an object of named fields")
                 continue
@@ -514,6 +532,20 @@ def check_vector(rep, where, vec, prov, lenient):
             rep.err(f"{where}.initial.cia",
                     f"0x{cia:08X}..+4 is outside the declared memory window "
                     f"(FORMAT.md 7.2)")
+
+    # --- address-derived outputs (FORMAT.md 7.2 names `dar` explicitly).
+    # A written DAR carries the faulting access's effective address, so a
+    # value outside the window proves the vector computed an address the
+    # window contract says no vector touches. Checked at width 1: the
+    # ACCESS's span is the accesses list's business (above); the DAR itself
+    # is one address. `final` is the authority; the redundant exception
+    # object is cross-checked against it elsewhere.
+    if isinstance(fin.get("dar"), str):
+        dar = check_hex(rep, f"{where}.final.dar", fin["dar"], 32, lenient)
+        if dar is not None and not in_window(dar):
+            rep.err(f"{where}.final.dar",
+                    f"0x{dar:08X} is outside the declared memory window -- an "
+                    f"address-derived output must lie inside it (FORMAT.md 7.2)")
 
     msr = None
     if isinstance(ini.get("msr"), str):

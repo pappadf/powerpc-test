@@ -348,10 +348,29 @@ def _single_result_elements(ctx: Context) -> List[str]:
 
 
 def _misaligned_not_crossing(ctx: Context) -> bool:
+    # 601 only: on every later core a misaligned lwarx/stwcx. takes the
+    # alignment exception outright (§4.5.6 in each manual) -- a DEFINED
+    # outcome the vector must assert, not an undefined one to mark.
+    if str(ctx.get("core", "p601")) != "p601":
+        return False
     ea = _int(ctx, "ea") & 0xFFFFFFFF
     if ea % 4 == 0:
         return False
-    return (ea // 0x1000) == ((ea + 3) // 0x1000)
+    # A misaligned EA is undefined unless a 601 boundary rule turns it into
+    # the (defined) alignment exception: a 256 MB crossing always faults
+    # (§5.4.6.1.1, translation on or off -- the 4 GB wrap crosses one too),
+    # and a 4 KB crossing faults under page translation (§5.4.6.1.4). The
+    # old form of this predicate tested only the 4 KB crossing, with no look
+    # at MSR[DT]: with translation OFF -- every core vector -- there are no
+    # pages, so a page-crossing misaligned EA that crossed no segment was
+    # wrongly left asserting cr0. The externally reported stwcx. at
+    # 0xFFFFFFFE escaped exactly that way (it now faults; the window rules
+    # keep such EAs out of vectors regardless).
+    if (ea // 0x1000_0000) != ((ea + 3) // 0x1000_0000):
+        return False
+    if _int(ctx, "msr_dt") and (ea // 0x1000) != ((ea + 3) // 0x1000):
+        return False
+    return True
 
 
 ENTRIES: Tuple[UndefinedEntry, ...] = (
@@ -689,8 +708,10 @@ ENTRIES: Tuple[UndefinedEntry, ...] = (
             ["gpr%d" % _int(ctx, "rd"), "reservation"]
             if str(ctx.get("mnemonic", "")) == "lwarx"
             else [mem_element(_int(ctx, "ea") & 0xFFFFFFFF, 4), "cr0", "reservation"]),
-        condition=("the effective address is not a multiple of 4 and the access "
-                   "does not cross a page boundary"),
+        condition=("601 only: the effective address is not a multiple of 4 and "
+                   "no boundary rule fires -- no 256 MB crossing, and no 4 KB "
+                   "crossing with MSR[DT] set (either would be a defined "
+                   "alignment exception instead)"),
         citation=("MPC601UM §3.5.7; model/ppc_insts_cache.sail:55-65 "
                   '("a misaligned EA raises the alignment exception only if '
                   'the load crosses a page boundary, and is otherwise '
@@ -702,7 +723,7 @@ ENTRIES: Tuple[UndefinedEntry, ...] = (
               "output, so the marking is a judgement about which outputs are "
               "observable.  The generator should prefer to exclude these "
               "encodings; see REVIEW.md item 4."),
-        context_keys=("ea", "rd", "mnemonic"),
+        context_keys=("ea", "rd", "mnemonic", "core", "msr_dt"),
     ),
 )
 

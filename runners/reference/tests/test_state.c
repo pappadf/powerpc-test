@@ -16,10 +16,10 @@ static void test_core_membership(void)
 {
     static const struct { ppc_core core; const char *name; int n; } expect[] = {
         { PPC_CORE_P601,  "p601",  149 },
-        { PPC_CORE_P603,  "p603",  161 },
-        { PPC_CORE_P604,  "p604",  160 },
-        { PPC_CORE_P604E, "p604e", 164 },
-        { PPC_CORE_P750,  "p750",  167 },
+        { PPC_CORE_P603,  "p603",  164 },
+        { PPC_CORE_P604,  "p604",  163 },
+        { PPC_CORE_P604E, "p604e", 167 },
+        { PPC_CORE_P750,  "p750",  170 },
     };
     ppc_core saved = ppc_active_core();
     size_t k;
@@ -73,7 +73,7 @@ static void test_table(void)
     int i, j;
 
     /* The union: the 601's 149 plus the post-601 cores' own state. */
-    CHECK(PPC_NELEM == 149 + 38);
+    CHECK(PPC_NELEM == 149 + 41);
 
     /* Names are unique and look up to themselves. */
     for (i = 0; i < PPC_NELEM; i++) {
@@ -320,10 +320,21 @@ static void test_field_packing(void)
         ppc_state_init(&s);
         ppc_state_set(&s, PPC_E_FPSCR_RN, 3);
         CHECK(ppc_fpscr_pack(&s) == 0x00000003u);
-        /* Reserved FPSCR bits 10, 9 and 2 have no field and are dropped. */
+        /* VXSOFT (10), VXSQRT (9) and NI (2) are fields now -- they exist
+         * on the post-601 cores (FORMAT.md 3.3) and round-trip; whether a
+         * given core lists them is ppc_elem_active's business.  Sail bit 11
+         * (manual bit 20) is reserved on every core, has no field, and is
+         * dropped. */
         ppc_state_init(&s);
         ppc_fpscr_unpack(&s, 0xFFFFFFFFu);
-        CHECK((ppc_fpscr_pack(&s) & 0x00000604u) == 0);
+        CHECK((ppc_fpscr_pack(&s) & 0x00000604u) == 0x00000604u);
+        CHECK((ppc_fpscr_pack(&s) & 0x00000800u) == 0);
+        ppc_state_init(&s);
+        ppc_state_set(&s, PPC_E_FPSCR_VXSOFT, 1);
+        CHECK(ppc_fpscr_pack(&s) == 0x00000400u); /* sail bit 10 */
+        ppc_state_init(&s);
+        ppc_state_set(&s, PPC_E_FPSCR_NI, 1);
+        CHECK(ppc_fpscr_pack(&s) == 0x00000004u); /* sail bit 2 */
         ppc_state_free(&s);
     }
 }

@@ -292,16 +292,47 @@ class TestConditionalEntries(unittest.TestCase):
         self.assertEqual(ok, [])
 
     def test_lwarx_misaligned_within_a_page(self):
-        got = U.undefined_outputs("lwarx", {"ea": 0x00100002, "rd": 6})
+        ctx = {"ea": 0x00100002, "rd": 6, "core": "p601", "msr_dt": 0}
+        got = U.undefined_outputs("lwarx", ctx)
         self.assertIn("gpr6", got)
         self.assertIn("reservation", got)
-        self.assertEqual(U.undefined_outputs("lwarx", {"ea": 0x00100004, "rd": 6}),
-                         [])
+        self.assertEqual(
+            U.undefined_outputs("lwarx", dict(ctx, ea=0x00100004)), [])
 
     def test_stwcx_misaligned_marks_memory_and_cr0(self):
-        got = U.undefined_outputs("stwcx.", {"ea": 0x00100002, "rd": 6})
+        got = U.undefined_outputs(
+            "stwcx.", {"ea": 0x00100002, "rd": 6, "core": "p601", "msr_dt": 0})
         self.assertIn("mem:0x00100002+4", got)
         self.assertIn("cr0", got)
+
+    def test_misaligned_crossing_256m_is_a_defined_fault(self):
+        """A 256 MB crossing takes the alignment exception with translation
+        on OR off (MPC601UM §5.4.6.1.1) -- a defined outcome, never marked.
+        The externally reported reservation-less stwcx. at 0xFFFFFFFE (a
+        crossing, via the 4 GB wrap) was wrongly left asserting cr0 by the
+        old page-crossing-only predicate."""
+        for dt in (0, 1):
+            ctx = {"ea": 0xFFFFFFFE, "rd": 6, "core": "p601", "msr_dt": dt}
+            self.assertEqual(U.undefined_outputs("stwcx.", ctx), [], dt)
+        ctx = {"ea": 0x0FFFFFFE, "rd": 6, "core": "p601", "msr_dt": 0}
+        self.assertEqual(U.undefined_outputs("lwarx", ctx), [])
+
+    def test_misaligned_page_crossing_depends_on_translation(self):
+        """A 4 KB crossing is only an alignment exception under page
+        translation (§5.4.6.1.4); with MSR[DT] = 0 there are no pages and
+        the misalignment is plain undefined."""
+        ctx = {"ea": 0x00100FFE, "rd": 6, "core": "p601", "msr_dt": 0}
+        self.assertIn("gpr6", U.undefined_outputs("lwarx", ctx))
+        self.assertEqual(
+            U.undefined_outputs("lwarx", dict(ctx, msr_dt=1)), [])
+
+    def test_misaligned_on_a_later_core_is_a_defined_fault(self):
+        """Every post-601 core faults a misaligned lwarx/stwcx. outright
+        (§4.5.6 in each manual), so nothing is undefined there."""
+        for core in ("p603", "p604", "p604e", "p750"):
+            ctx = {"ea": 0x00100002, "rd": 6, "core": core, "msr_dt": 0}
+            self.assertEqual(U.undefined_outputs("lwarx", ctx), [], core)
+            self.assertEqual(U.undefined_outputs("stwcx.", ctx), [], core)
 
 
 class TestConservativeBehaviour(unittest.TestCase):

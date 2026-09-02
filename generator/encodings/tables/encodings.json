@@ -2,9 +2,9 @@
  "meta": {
   "generated_by": "generator/encodings/extract.py",
   "model_repo": "powerpc-sail",
-  "model_commit": "4ea565c0b74371e89acdd5de67bd49fda16268ca",
+  "model_commit": "715cfc150ad5335ad76784a8a5ae85e011cb1a31",
   "core": "p601",
-  "model_sources_dirty": true,
+  "model_sources_dirty": false,
   "sources": [
    "ppc_insts_int.sail",
    "ppc_insts_loadstore.sail",
@@ -4143,7 +4143,7 @@
   {
    "mnemonic": "dcbf",
    "ctor": "DCBF",
-   "source": "ppc_insts_cache.sail:186",
+   "source": "ppc_insts_cache.sail:202",
    "origin": "parsed",
    "format": "X",
    "primary": 31,
@@ -4250,7 +4250,7 @@
   {
    "mnemonic": "dcbi",
    "ctor": "DCBI",
-   "source": "ppc_insts_cache.sail:198",
+   "source": "ppc_insts_cache.sail:214",
    "origin": "parsed",
    "format": "X",
    "primary": 31,
@@ -4357,7 +4357,7 @@
   {
    "mnemonic": "dcbst",
    "ctor": "DCBST",
-   "source": "ppc_insts_cache.sail:178",
+   "source": "ppc_insts_cache.sail:194",
    "origin": "parsed",
    "format": "X",
    "primary": 31,
@@ -4464,7 +4464,7 @@
   {
    "mnemonic": "dcbt",
    "ctor": "DCBT",
-   "source": "ppc_insts_cache.sail:145",
+   "source": "ppc_insts_cache.sail:161",
    "origin": "parsed",
    "format": "X",
    "primary": 31,
@@ -4569,7 +4569,7 @@
   {
    "mnemonic": "dcbtst",
    "ctor": "DCBTST",
-   "source": "ppc_insts_cache.sail:153",
+   "source": "ppc_insts_cache.sail:169",
    "origin": "parsed",
    "format": "X",
    "primary": 31,
@@ -4674,7 +4674,7 @@
   {
    "mnemonic": "dcbz",
    "ctor": "DCBZ",
-   "source": "ppc_insts_cache.sail:227",
+   "source": "ppc_insts_cache.sail:243",
    "origin": "parsed",
    "format": "X",
    "primary": 31,
@@ -5622,7 +5622,7 @@
   {
    "mnemonic": "eciwx",
    "ctor": "ECIWX",
-   "source": "ppc_insts_system.sail:314",
+   "source": "ppc_insts_system.sail:317",
    "origin": "parsed",
    "format": "X",
    "primary": 31,
@@ -5743,7 +5743,7 @@
   {
    "mnemonic": "ecowx",
    "ctor": "ECOWX",
-   "source": "ppc_insts_system.sail:327",
+   "source": "ppc_insts_system.sail:331",
    "origin": "parsed",
    "format": "X",
    "primary": 31,
@@ -6299,7 +6299,7 @@
   {
    "mnemonic": "fabs",
    "ctor": "FABS",
-   "source": "ppc_insts_fp.sail:416",
+   "source": "ppc_insts_fp.sail:423",
    "origin": "parsed",
    "format": "X",
    "primary": 63,
@@ -6414,7 +6414,7 @@
   {
    "mnemonic": "fadd",
    "ctor": "FADD",
-   "source": "ppc_insts_fp.sail:607",
+   "source": "ppc_insts_fp.sail:614",
    "origin": "parsed",
    "format": "A",
    "primary": 63,
@@ -6562,7 +6562,7 @@
   {
    "mnemonic": "fadds",
    "ctor": "FADD",
-   "source": "ppc_insts_fp.sail:611",
+   "source": "ppc_insts_fp.sail:618",
    "origin": "parsed",
    "format": "A",
    "primary": 59,
@@ -6710,7 +6710,7 @@
   {
    "mnemonic": "fcmpo",
    "ctor": "FCMPO",
-   "source": "ppc_insts_fp.sail:862",
+   "source": "ppc_insts_fp.sail:891",
    "origin": "parsed",
    "format": "X",
    "primary": 63,
@@ -6838,7 +6838,7 @@
   {
    "mnemonic": "fcmpu",
    "ctor": "FCMPU",
-   "source": "ppc_insts_fp.sail:852",
+   "source": "ppc_insts_fp.sail:881",
    "origin": "parsed",
    "format": "X",
    "primary": 63,
@@ -6966,7 +6966,7 @@
   {
    "mnemonic": "fctiw",
    "ctor": "FCTIW",
-   "source": "ppc_insts_fp.sail:798",
+   "source": "ppc_insts_fp.sail:827",
    "origin": "parsed",
    "format": "X",
    "primary": 63,
@@ -7091,7 +7091,7 @@
   {
    "mnemonic": "fctiwz",
    "ctor": "FCTIW",
-   "source": "ppc_insts_fp.sail:802",
+   "source": "ppc_insts_fp.sail:831",
    "origin": "parsed",
    "format": "X",
    "primary": 63,
@@ -7216,7 +7216,7 @@
   {
    "mnemonic": "fdiv",
    "ctor": "FDIV",
-   "source": "ppc_insts_fp.sail:660",
+   "source": "ppc_insts_fp.sail:667",
    "origin": "parsed",
    "format": "A",
    "primary": 63,
@@ -7364,7 +7364,7 @@
   {
    "mnemonic": "fdivs",
    "ctor": "FDIV",
-   "source": "ppc_insts_fp.sail:664",
+   "source": "ppc_insts_fp.sail:671",
    "origin": "parsed",
    "format": "A",
    "primary": 59,
@@ -7512,7 +7512,7 @@
   {
    "mnemonic": "fmadd",
    "ctor": "FMADD",
-   "source": "ppc_insts_fp.sail:699",
+   "source": "ppc_insts_fp.sail:706",
    "origin": "parsed",
    "format": "A",
    "primary": 63,
@@ -7684,7 +7684,7 @@
   {
    "mnemonic": "fmadds",
    "ctor": "FMADD",
-   "source": "ppc_insts_fp.sail:703",
+   "source": "ppc_insts_fp.sail:710",
    "origin": "parsed",
    "format": "A",
    "primary": 59,
@@ -7856,7 +7856,7 @@
   {
    "mnemonic": "fmr",
    "ctor": "FMR",
-   "source": "ppc_insts_fp.sail:396",
+   "source": "ppc_insts_fp.sail:403",
    "origin": "parsed",
    "format": "X",
    "primary": 63,
@@ -7971,7 +7971,7 @@
   {
    "mnemonic": "fmsub",
    "ctor": "FMADD",
-   "source": "ppc_insts_fp.sail:707",
+   "source": "ppc_insts_fp.sail:714",
    "origin": "parsed",
    "format": "A",
    "primary": 63,
@@ -8143,7 +8143,7 @@
   {
    "mnemonic": "fmsubs",
    "ctor": "FMADD",
-   "source": "ppc_insts_fp.sail:711",
+   "source": "ppc_insts_fp.sail:718",
    "origin": "parsed",
    "format": "A",
    "primary": 59,
@@ -8315,7 +8315,7 @@
   {
    "mnemonic": "fmul",
    "ctor": "FMUL",
-   "source": "ppc_insts_fp.sail:646",
+   "source": "ppc_insts_fp.sail:653",
    "origin": "parsed",
    "format": "A",
    "primary": 63,
@@ -8463,7 +8463,7 @@
   {
    "mnemonic": "fmuls",
    "ctor": "FMUL",
-   "source": "ppc_insts_fp.sail:650",
+   "source": "ppc_insts_fp.sail:657",
    "origin": "parsed",
    "format": "A",
    "primary": 59,
@@ -8611,7 +8611,7 @@
   {
    "mnemonic": "fnabs",
    "ctor": "FNABS",
-   "source": "ppc_insts_fp.sail:426",
+   "source": "ppc_insts_fp.sail:433",
    "origin": "parsed",
    "format": "X",
    "primary": 63,
@@ -8726,7 +8726,7 @@
   {
    "mnemonic": "fneg",
    "ctor": "FNEG",
-   "source": "ppc_insts_fp.sail:406",
+   "source": "ppc_insts_fp.sail:413",
    "origin": "parsed",
    "format": "X",
    "primary": 63,
@@ -8841,7 +8841,7 @@
   {
    "mnemonic": "fnmadd",
    "ctor": "FMADD",
-   "source": "ppc_insts_fp.sail:715",
+   "source": "ppc_insts_fp.sail:722",
    "origin": "parsed",
    "format": "A",
    "primary": 63,
@@ -9013,7 +9013,7 @@
   {
    "mnemonic": "fnmadds",
    "ctor": "FMADD",
-   "source": "ppc_insts_fp.sail:719",
+   "source": "ppc_insts_fp.sail:726",
    "origin": "parsed",
    "format": "A",
    "primary": 59,
@@ -9185,7 +9185,7 @@
   {
    "mnemonic": "fnmsub",
    "ctor": "FMADD",
-   "source": "ppc_insts_fp.sail:723",
+   "source": "ppc_insts_fp.sail:730",
    "origin": "parsed",
    "format": "A",
    "primary": 63,
@@ -9357,7 +9357,7 @@
   {
    "mnemonic": "fnmsubs",
    "ctor": "FMADD",
-   "source": "ppc_insts_fp.sail:727",
+   "source": "ppc_insts_fp.sail:734",
    "origin": "parsed",
    "format": "A",
    "primary": 59,
@@ -9529,7 +9529,7 @@
   {
    "mnemonic": "frsp",
    "ctor": "FRSP",
-   "source": "ppc_insts_fp.sail:745",
+   "source": "ppc_insts_fp.sail:771",
    "origin": "parsed",
    "format": "X",
    "primary": 63,
@@ -9644,7 +9644,7 @@
   {
    "mnemonic": "fsub",
    "ctor": "FSUB",
-   "source": "ppc_insts_fp.sail:624",
+   "source": "ppc_insts_fp.sail:631",
    "origin": "parsed",
    "format": "A",
    "primary": 63,
@@ -9792,7 +9792,7 @@
   {
    "mnemonic": "fsubs",
    "ctor": "FSUB",
-   "source": "ppc_insts_fp.sail:628",
+   "source": "ppc_insts_fp.sail:635",
    "origin": "parsed",
    "format": "A",
    "primary": 59,
@@ -9940,7 +9940,7 @@
   {
    "mnemonic": "icbi",
    "ctor": "ICBI",
-   "source": "ppc_insts_cache.sail:165",
+   "source": "ppc_insts_cache.sail:181",
    "origin": "parsed",
    "format": "X",
    "primary": 31,
@@ -10121,7 +10121,7 @@
   {
    "mnemonic": "lbz",
    "ctor": "LBZ",
-   "source": "ppc_insts_loadstore.sail:274",
+   "source": "ppc_insts_loadstore.sail:235",
    "origin": "parsed",
    "format": "D",
    "primary": 34,
@@ -10226,7 +10226,7 @@
   {
    "mnemonic": "lbzu",
    "ctor": "LBZU",
-   "source": "ppc_insts_loadstore.sail:282",
+   "source": "ppc_insts_loadstore.sail:243",
    "origin": "parsed",
    "format": "D",
    "primary": 35,
@@ -10329,7 +10329,7 @@
   {
    "mnemonic": "lbzux",
    "ctor": "LBZUX",
-   "source": "ppc_insts_loadstore.sail:299",
+   "source": "ppc_insts_loadstore.sail:260",
    "origin": "parsed",
    "format": "X",
    "primary": 31,
@@ -10448,7 +10448,7 @@
   {
    "mnemonic": "lbzx",
    "ctor": "LBZX",
-   "source": "ppc_insts_loadstore.sail:290",
+   "source": "ppc_insts_loadstore.sail:251",
    "origin": "parsed",
    "format": "X",
    "primary": 31,
@@ -10569,7 +10569,7 @@
   {
    "mnemonic": "lfd",
    "ctor": "LFD",
-   "source": "ppc_insts_fp.sail:289",
+   "source": "ppc_insts_fp.sail:296",
    "origin": "parsed",
    "format": "D",
    "primary": 50,
@@ -10684,7 +10684,7 @@
   {
    "mnemonic": "lfdu",
    "ctor": "LFD",
-   "source": "ppc_insts_fp.sail:292",
+   "source": "ppc_insts_fp.sail:299",
    "origin": "parsed",
    "format": "D",
    "primary": 51,
@@ -10799,7 +10799,7 @@
   {
    "mnemonic": "lfdux",
    "ctor": "LFDX",
-   "source": "ppc_insts_fp.sail:345",
+   "source": "ppc_insts_fp.sail:352",
    "origin": "parsed",
    "format": "X",
    "primary": 31,
@@ -10933,7 +10933,7 @@
   {
    "mnemonic": "lfdx",
    "ctor": "LFDX",
-   "source": "ppc_insts_fp.sail:341",
+   "source": "ppc_insts_fp.sail:348",
    "origin": "parsed",
    "format": "X",
    "primary": 31,
@@ -11067,7 +11067,7 @@
   {
    "mnemonic": "lfs",
    "ctor": "LFS",
-   "source": "ppc_insts_fp.sail:277",
+   "source": "ppc_insts_fp.sail:284",
    "origin": "parsed",
    "format": "D",
    "primary": 48,
@@ -11182,7 +11182,7 @@
   {
    "mnemonic": "lfsu",
    "ctor": "LFS",
-   "source": "ppc_insts_fp.sail:280",
+   "source": "ppc_insts_fp.sail:287",
    "origin": "parsed",
    "format": "D",
    "primary": 49,
@@ -11297,7 +11297,7 @@
   {
    "mnemonic": "lfsux",
    "ctor": "LFSX",
-   "source": "ppc_insts_fp.sail:331",
+   "source": "ppc_insts_fp.sail:338",
    "origin": "parsed",
    "format": "X",
    "primary": 31,
@@ -11431,7 +11431,7 @@
   {
    "mnemonic": "lfsx",
    "ctor": "LFSX",
-   "source": "ppc_insts_fp.sail:327",
+   "source": "ppc_insts_fp.sail:334",
    "origin": "parsed",
    "format": "X",
    "primary": 31,
@@ -11565,7 +11565,7 @@
   {
    "mnemonic": "lha",
    "ctor": "LHA",
-   "source": "ppc_insts_loadstore.sail:346",
+   "source": "ppc_insts_loadstore.sail:307",
    "origin": "parsed",
    "format": "D",
    "primary": 42,
@@ -11670,7 +11670,7 @@
   {
    "mnemonic": "lhau",
    "ctor": "LHAU",
-   "source": "ppc_insts_loadstore.sail:354",
+   "source": "ppc_insts_loadstore.sail:315",
    "origin": "parsed",
    "format": "D",
    "primary": 43,
@@ -11773,7 +11773,7 @@
   {
    "mnemonic": "lhaux",
    "ctor": "LHAUX",
-   "source": "ppc_insts_loadstore.sail:371",
+   "source": "ppc_insts_loadstore.sail:332",
    "origin": "parsed",
    "format": "X",
    "primary": 31,
@@ -11892,7 +11892,7 @@
   {
    "mnemonic": "lhax",
    "ctor": "LHAX",
-   "source": "ppc_insts_loadstore.sail:362",
+   "source": "ppc_insts_loadstore.sail:323",
    "origin": "parsed",
    "format": "X",
    "primary": 31,
@@ -12013,7 +12013,7 @@
   {
    "mnemonic": "lhbrx",
    "ctor": "LHBRX",
-   "source": "ppc_insts_loadstore.sail:530",
+   "source": "ppc_insts_loadstore.sail:491",
    "origin": "parsed",
    "format": "X",
    "primary": 31,
@@ -12134,7 +12134,7 @@
   {
    "mnemonic": "lhz",
    "ctor": "LHZ",
-   "source": "ppc_insts_loadstore.sail:310",
+   "source": "ppc_insts_loadstore.sail:271",
    "origin": "parsed",
    "format": "D",
    "primary": 40,
@@ -12239,7 +12239,7 @@
   {
    "mnemonic": "lhzu",
    "ctor": "LHZU",
-   "source": "ppc_insts_loadstore.sail:318",
+   "source": "ppc_insts_loadstore.sail:279",
    "origin": "parsed",
    "format": "D",
    "primary": 41,
@@ -12342,7 +12342,7 @@
   {
    "mnemonic": "lhzux",
    "ctor": "LHZUX",
-   "source": "ppc_insts_loadstore.sail:335",
+   "source": "ppc_insts_loadstore.sail:296",
    "origin": "parsed",
    "format": "X",
    "primary": 31,
@@ -12461,7 +12461,7 @@
   {
    "mnemonic": "lhzx",
    "ctor": "LHZX",
-   "source": "ppc_insts_loadstore.sail:326",
+   "source": "ppc_insts_loadstore.sail:287",
    "origin": "parsed",
    "format": "X",
    "primary": 31,
@@ -12582,7 +12582,7 @@
   {
    "mnemonic": "lmw",
    "ctor": "LMW",
-   "source": "ppc_insts_loadstore.sail:585",
+   "source": "ppc_insts_loadstore.sail:546",
    "origin": "parsed",
    "format": "D",
    "primary": 46,
@@ -12818,7 +12818,7 @@
   {
    "mnemonic": "lswi",
    "ctor": "LSWI",
-   "source": "ppc_insts_loadstore.sail:708",
+   "source": "ppc_insts_loadstore.sail:669",
    "origin": "parsed",
    "format": "X",
    "primary": 31,
@@ -12939,7 +12939,7 @@
   {
    "mnemonic": "lswx",
    "ctor": "LSWX",
-   "source": "ppc_insts_loadstore.sail:718",
+   "source": "ppc_insts_loadstore.sail:679",
    "origin": "parsed",
    "format": "X",
    "primary": 31,
@@ -13060,7 +13060,7 @@
   {
    "mnemonic": "lwarx",
    "ctor": "LWARX",
-   "source": "ppc_insts_cache.sail:69",
+   "source": "ppc_insts_cache.sail:81",
    "origin": "parsed",
    "format": "X",
    "primary": 31,
@@ -13181,7 +13181,7 @@
   {
    "mnemonic": "lwbrx",
    "ctor": "LWBRX",
-   "source": "ppc_insts_loadstore.sail:542",
+   "source": "ppc_insts_loadstore.sail:503",
    "origin": "parsed",
    "format": "X",
    "primary": 31,
@@ -13302,7 +13302,7 @@
   {
    "mnemonic": "lwz",
    "ctor": "LWZ",
-   "source": "ppc_insts_loadstore.sail:382",
+   "source": "ppc_insts_loadstore.sail:343",
    "origin": "parsed",
    "format": "D",
    "primary": 32,
@@ -13407,7 +13407,7 @@
   {
    "mnemonic": "lwzu",
    "ctor": "LWZU",
-   "source": "ppc_insts_loadstore.sail:390",
+   "source": "ppc_insts_loadstore.sail:351",
    "origin": "parsed",
    "format": "D",
    "primary": 33,
@@ -13510,7 +13510,7 @@
   {
    "mnemonic": "lwzux",
    "ctor": "LWZUX",
-   "source": "ppc_insts_loadstore.sail:407",
+   "source": "ppc_insts_loadstore.sail:368",
    "origin": "parsed",
    "format": "X",
    "primary": 31,
@@ -13629,7 +13629,7 @@
   {
    "mnemonic": "lwzx",
    "ctor": "LWZX",
-   "source": "ppc_insts_loadstore.sail:398",
+   "source": "ppc_insts_loadstore.sail:359",
    "origin": "parsed",
    "format": "X",
    "primary": 31,
@@ -14141,7 +14141,7 @@
   {
    "mnemonic": "mcrfs",
    "ctor": "MCRFS",
-   "source": "ppc_insts_fp.sail:909",
+   "source": "ppc_insts_fp.sail:938",
    "origin": "parsed",
    "format": "X",
    "primary": 63,
@@ -14455,7 +14455,7 @@
   {
    "mnemonic": "mffs",
    "ctor": "MFFS",
-   "source": "ppc_insts_fp.sail:891",
+   "source": "ppc_insts_fp.sail:920",
    "origin": "parsed",
    "format": "X",
    "primary": 63,
@@ -15076,7 +15076,7 @@
   {
    "mnemonic": "mtfsb0",
    "ctor": "MTFSB0",
-   "source": "ppc_insts_fp.sail:976",
+   "source": "ppc_insts_fp.sail:1005",
    "origin": "parsed",
    "format": "X",
    "primary": 63,
@@ -15177,7 +15177,7 @@
   {
    "mnemonic": "mtfsb1",
    "ctor": "MTFSB1",
-   "source": "ppc_insts_fp.sail:991",
+   "source": "ppc_insts_fp.sail:1020",
    "origin": "parsed",
    "format": "X",
    "primary": 63,
@@ -15278,7 +15278,7 @@
   {
    "mnemonic": "mtfsf",
    "ctor": "MTFSF",
-   "source": "ppc_insts_fp.sail:945",
+   "source": "ppc_insts_fp.sail:974",
    "origin": "parsed",
    "format": "XFL",
    "primary": 63,
@@ -15402,7 +15402,7 @@
   {
    "mnemonic": "mtfsfi",
    "ctor": "MTFSFI",
-   "source": "ppc_insts_fp.sail:929",
+   "source": "ppc_insts_fp.sail:958",
    "origin": "parsed",
    "format": "X",
    "primary": 63,
@@ -18469,7 +18469,7 @@
   {
    "mnemonic": "sc",
    "ctor": "SC",
-   "source": "ppc_insts_system.sail:356",
+   "source": "ppc_insts_system.sail:361",
    "origin": "parsed",
    "format": "SC",
    "primary": 17,
@@ -20993,7 +20993,7 @@
   {
    "mnemonic": "stb",
    "ctor": "STB",
-   "source": "ppc_insts_loadstore.sail:418",
+   "source": "ppc_insts_loadstore.sail:379",
    "origin": "parsed",
    "format": "D",
    "primary": 38,
@@ -21098,7 +21098,7 @@
   {
    "mnemonic": "stbu",
    "ctor": "STBU",
-   "source": "ppc_insts_loadstore.sail:426",
+   "source": "ppc_insts_loadstore.sail:387",
    "origin": "parsed",
    "format": "D",
    "primary": 39,
@@ -21201,7 +21201,7 @@
   {
    "mnemonic": "stbux",
    "ctor": "STBUX",
-   "source": "ppc_insts_loadstore.sail:443",
+   "source": "ppc_insts_loadstore.sail:404",
    "origin": "parsed",
    "format": "X",
    "primary": 31,
@@ -21320,7 +21320,7 @@
   {
    "mnemonic": "stbx",
    "ctor": "STBX",
-   "source": "ppc_insts_loadstore.sail:434",
+   "source": "ppc_insts_loadstore.sail:395",
    "origin": "parsed",
    "format": "X",
    "primary": 31,
@@ -21441,7 +21441,7 @@
   {
    "mnemonic": "stfd",
    "ctor": "STFD",
-   "source": "ppc_insts_fp.sail:313",
+   "source": "ppc_insts_fp.sail:320",
    "origin": "parsed",
    "format": "D",
    "primary": 54,
@@ -21556,7 +21556,7 @@
   {
    "mnemonic": "stfdu",
    "ctor": "STFD",
-   "source": "ppc_insts_fp.sail:316",
+   "source": "ppc_insts_fp.sail:323",
    "origin": "parsed",
    "format": "D",
    "primary": 55,
@@ -21671,7 +21671,7 @@
   {
    "mnemonic": "stfdux",
    "ctor": "STFDX",
-   "source": "ppc_insts_fp.sail:373",
+   "source": "ppc_insts_fp.sail:380",
    "origin": "parsed",
    "format": "X",
    "primary": 31,
@@ -21805,7 +21805,7 @@
   {
    "mnemonic": "stfdx",
    "ctor": "STFDX",
-   "source": "ppc_insts_fp.sail:369",
+   "source": "ppc_insts_fp.sail:376",
    "origin": "parsed",
    "format": "X",
    "primary": 31,
@@ -21939,7 +21939,7 @@
   {
    "mnemonic": "stfs",
    "ctor": "STFS",
-   "source": "ppc_insts_fp.sail:301",
+   "source": "ppc_insts_fp.sail:308",
    "origin": "parsed",
    "format": "D",
    "primary": 52,
@@ -22054,7 +22054,7 @@
   {
    "mnemonic": "stfsu",
    "ctor": "STFS",
-   "source": "ppc_insts_fp.sail:304",
+   "source": "ppc_insts_fp.sail:311",
    "origin": "parsed",
    "format": "D",
    "primary": 53,
@@ -22169,7 +22169,7 @@
   {
    "mnemonic": "stfsux",
    "ctor": "STFSX",
-   "source": "ppc_insts_fp.sail:359",
+   "source": "ppc_insts_fp.sail:366",
    "origin": "parsed",
    "format": "X",
    "primary": 31,
@@ -22303,7 +22303,7 @@
   {
    "mnemonic": "stfsx",
    "ctor": "STFSX",
-   "source": "ppc_insts_fp.sail:355",
+   "source": "ppc_insts_fp.sail:362",
    "origin": "parsed",
    "format": "X",
    "primary": 31,
@@ -22437,7 +22437,7 @@
   {
    "mnemonic": "sth",
    "ctor": "STH",
-   "source": "ppc_insts_loadstore.sail:454",
+   "source": "ppc_insts_loadstore.sail:415",
    "origin": "parsed",
    "format": "D",
    "primary": 44,
@@ -22542,7 +22542,7 @@
   {
    "mnemonic": "sthbrx",
    "ctor": "STHBRX",
-   "source": "ppc_insts_loadstore.sail:554",
+   "source": "ppc_insts_loadstore.sail:515",
    "origin": "parsed",
    "format": "X",
    "primary": 31,
@@ -22663,7 +22663,7 @@
   {
    "mnemonic": "sthu",
    "ctor": "STHU",
-   "source": "ppc_insts_loadstore.sail:462",
+   "source": "ppc_insts_loadstore.sail:423",
    "origin": "parsed",
    "format": "D",
    "primary": 45,
@@ -22766,7 +22766,7 @@
   {
    "mnemonic": "sthux",
    "ctor": "STHUX",
-   "source": "ppc_insts_loadstore.sail:479",
+   "source": "ppc_insts_loadstore.sail:440",
    "origin": "parsed",
    "format": "X",
    "primary": 31,
@@ -22885,7 +22885,7 @@
   {
    "mnemonic": "sthx",
    "ctor": "STHX",
-   "source": "ppc_insts_loadstore.sail:470",
+   "source": "ppc_insts_loadstore.sail:431",
    "origin": "parsed",
    "format": "X",
    "primary": 31,
@@ -23006,7 +23006,7 @@
   {
    "mnemonic": "stmw",
    "ctor": "STMW",
-   "source": "ppc_insts_loadstore.sail:613",
+   "source": "ppc_insts_loadstore.sail:574",
    "origin": "parsed",
    "format": "D",
    "primary": 47,
@@ -23111,7 +23111,7 @@
   {
    "mnemonic": "stswi",
    "ctor": "STSWI",
-   "source": "ppc_insts_loadstore.sail:728",
+   "source": "ppc_insts_loadstore.sail:689",
    "origin": "parsed",
    "format": "X",
    "primary": 31,
@@ -23232,7 +23232,7 @@
   {
    "mnemonic": "stswx",
    "ctor": "STSWX",
-   "source": "ppc_insts_loadstore.sail:737",
+   "source": "ppc_insts_loadstore.sail:698",
    "origin": "parsed",
    "format": "X",
    "primary": 31,
@@ -23353,7 +23353,7 @@
   {
    "mnemonic": "stw",
    "ctor": "STW",
-   "source": "ppc_insts_loadstore.sail:490",
+   "source": "ppc_insts_loadstore.sail:451",
    "origin": "parsed",
    "format": "D",
    "primary": 36,
@@ -23458,7 +23458,7 @@
   {
    "mnemonic": "stwbrx",
    "ctor": "STWBRX",
-   "source": "ppc_insts_loadstore.sail:564",
+   "source": "ppc_insts_loadstore.sail:525",
    "origin": "parsed",
    "format": "X",
    "primary": 31,
@@ -23579,7 +23579,7 @@
   {
    "mnemonic": "stwcx.",
    "ctor": "STWCX",
-   "source": "ppc_insts_cache.sail:88",
+   "source": "ppc_insts_cache.sail:104",
    "origin": "parsed",
    "format": "X",
    "primary": 31,
@@ -23700,7 +23700,7 @@
   {
    "mnemonic": "stwu",
    "ctor": "STWU",
-   "source": "ppc_insts_loadstore.sail:498",
+   "source": "ppc_insts_loadstore.sail:459",
    "origin": "parsed",
    "format": "D",
    "primary": 37,
@@ -23803,7 +23803,7 @@
   {
    "mnemonic": "stwux",
    "ctor": "STWUX",
-   "source": "ppc_insts_loadstore.sail:515",
+   "source": "ppc_insts_loadstore.sail:476",
    "origin": "parsed",
    "format": "X",
    "primary": 31,
@@ -23922,7 +23922,7 @@
   {
    "mnemonic": "stwx",
    "ctor": "STWX",
-   "source": "ppc_insts_loadstore.sail:506",
+   "source": "ppc_insts_loadstore.sail:467",
    "origin": "parsed",
    "format": "X",
    "primary": 31,

@@ -100,12 +100,20 @@ const ppc_elem_info ppc_elems[PPC_NELEM] = {
     { "fpscr.fr", 1, 18, PPC_CLASS_RANDOM, PPC_CORE_ALL },
     { "fpscr.fi", 1, 17, PPC_CLASS_RANDOM, PPC_CORE_ALL },
     { "fpscr.fprf", 5, 12, PPC_CLASS_RANDOM, PPC_CORE_ALL },
+    /* VXSOFT, VXSQRT and NI exist on every core but the 601 (MPCFPE32B
+     * Table 2-4 against MPC601UM Table 2-1; FORMAT.md 3.3).  NI is HELD:
+     * the model carries the bit as state without the non-IEEE mode's
+     * semantics, so randomizing it would fail an implementation that
+     * honours the mode. */
+    { "fpscr.vxsoft", 1, 10, PPC_CLASS_RANDOM, PPC_CORE_PPC32 },
+    { "fpscr.vxsqrt", 1, 9, PPC_CLASS_RANDOM, PPC_CORE_PPC32 },
     { "fpscr.vxcvi", 1, 8, PPC_CLASS_RANDOM, PPC_CORE_ALL },
     { "fpscr.ve", 1, 7, PPC_CLASS_RANDOM, PPC_CORE_ALL },
     { "fpscr.oe", 1, 6, PPC_CLASS_RANDOM, PPC_CORE_ALL },
     { "fpscr.ue", 1, 5, PPC_CLASS_RANDOM, PPC_CORE_ALL },
     { "fpscr.ze", 1, 4, PPC_CLASS_RANDOM, PPC_CORE_ALL },
     { "fpscr.xe", 1, 3, PPC_CLASS_RANDOM, PPC_CORE_ALL },
+    { "fpscr.ni", 1, 2, PPC_CLASS_HELD, PPC_CORE_PPC32 },
     { "fpscr.rn", 2, 0, PPC_CLASS_RANDOM, PPC_CORE_ALL },
     { "cia", 32, 0, PPC_CLASS_HELD, PPC_CORE_ALL },
     { "nia", 32, 0, PPC_CLASS_HELD, PPC_CORE_ALL },
@@ -208,8 +216,9 @@ const ppc_elem_info ppc_elems[PPC_NELEM] = {
  * + 2 MMU scalars + 16 SR + 4 BATU + 4 BATL + 6 601-specific + reservation). */
 /* 149 was the 601 alone; the union adds the time base (2), the split BAT
  * arrays (16), the 603's table-search registers (7), the performance
- * monitor (8) and the 750's L2/thermal set (5). */
-typedef char ppc_elem_count_check[(PPC_NELEM == 149 + 38) ? 1 : -1];
+ * monitor (8), the 750's L2/thermal set (5) and the post-601 FPSCR bits
+ * VXSOFT/VXSQRT/NI (3). */
+typedef char ppc_elem_count_check[(PPC_NELEM == 149 + 41) ? 1 : -1];
 
 /* --- the active core ---------------------------------------------------- */
 

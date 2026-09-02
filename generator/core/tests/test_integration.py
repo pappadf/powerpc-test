@@ -211,5 +211,53 @@ class TestHarnessContract(unittest.TestCase):
         self.assertIsNotNone(sf.first_divergence)
 
 
+@unittest.skipUnless(DEFAULT_HARNESS.exists(), "single-step harness not built")
+class TestWindowConfinement(unittest.TestCase):
+    """The generator refuses candidates whose EA escapes the window even
+    when the step performed no access at all.
+
+    The shipped smoke tier proved the hole: all six stwcx. vectors carried
+    out-of-window EAs (one inside the reserved exception-vector page),
+    because stwcx. with a clear reservation stores nothing and the window
+    check only inspected performed accesses. An external 601 core caught
+    one at 0xFFFFFFFE. FORMAT.md 7.2: "every data effective address" lies
+    inside the window."""
+
+    def _generate(self, mnemonic, count=6, seed=7):
+        from generator.generate import derived_ea, generate
+        from generator.core.harness import Harness
+        with Harness() as h:
+            vectors, stats = generate(mnemonic, count, seed, h,
+                                      "smoke", False, core="p601")
+        return vectors, stats
+
+    def test_stwcx_eas_are_confined(self):
+        from generator.core.state import WINDOW_BASE, WINDOW_SIZE
+        vectors, stats = self._generate("stwcx.")
+        self.assertTrue(vectors)
+        for v in vectors:
+            ops = v["asm"].split()[1].split(",")
+            ra, rb = int(ops[1][1:]), int(ops[2][1:])
+            g = {int(k): int(x, 16)
+                 for k, x in v["initial"].get("gpr", {}).items()}
+            ea = ((g.get(ra, 0) if ra else 0) + g.get(rb, 0)) & 0xFFFFFFFF
+            self.assertTrue(
+                WINDOW_BASE <= ea and ea + 4 <= WINDOW_BASE + WINDOW_SIZE,
+                f"{v['name']}: EA 0x{ea:08X} escaped the window")
+
+    def test_dar_outputs_are_confined(self):
+        from generator.core.state import WINDOW_BASE, WINDOW_SIZE
+        # lmw with a large negative displacement used to fault with a DAR
+        # near the 4 GB wrap; the dar check now rejects such candidates.
+        vectors, stats = self._generate("lmw")
+        for v in vectors:
+            dar = v["final"].get("dar")
+            if dar is not None:
+                d = int(dar, 16)
+                self.assertTrue(
+                    WINDOW_BASE <= d < WINDOW_BASE + WINDOW_SIZE,
+                    f"{v['name']}: DAR {dar} escaped the window")
+
+
 if __name__ == "__main__":
     unittest.main()

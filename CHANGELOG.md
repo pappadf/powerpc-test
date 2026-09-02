@@ -27,6 +27,58 @@ fix, a generator fix, or a change in the file format:
 come before any generation. The entries below describe scaffolding, not
 shipped data.
 
+### Fixed
+
+Resolutions of the 2026-09-02 external report (large 601 tier replay), and
+what its investigation exposed. The smoke tier is regenerated at the new
+model pin; every entry below says which side was wrong.
+
+- `frsp` with a NaN operand now clears the low 29 fraction bits, per the
+  round-to-single model's QNaN/SNaN cases (MPCFPE32B §D.4.1) — frsp is the
+  one operation exempted from QNaN payload propagation (§3.3.2). Previously
+  the payload propagated intact: `frsp` of `0x7FF800000002BBBB` asserted
+  `0x7FF800000002BBBB` where hardware delivers `0x7FF8000000000000`. The
+  reporting emulator was right. `[model]`
+- `stwcx.` performs the alignment range check before consulting the
+  reservation: §5.4.3's "cannot generate an exception" for a
+  reservation-less `stwcx.` is scoped to the data access exception, while
+  §5.4.6.1's range check runs "before the instruction begins execution". A
+  reservation-less `stwcx.` at a faulting EA (the reported `0xFFFFFFFE`, a
+  256 MB crossing via the 4 GB wrap) now takes the alignment exception
+  instead of completing with CR0 = SO. `lwarx`/`eciwx`/`ecowx` get the same
+  up-front check. The reporting emulator was right. `[model]`
+- Alignment rules are per-core (`core_alignment_fault`): the 601's blanket
+  256 MB-crossing fault no longer leaks onto the 603e/604/604e/750 — none
+  of which has it — and those cores now fault a misaligned floating-point
+  access, `lmw`/`stmw`, `lwarx`/`stwcx.` and `eciwx`/`ecowx` outright, as
+  their §4.5.6 chapters require (with the 603e's DAR = EA + 4 quirk). The
+  report's item 4 attributed its twelve 604 X-form load/store disagreements
+  to 601/604 differences needing a skip list; they were this model bug —
+  do not extend `skip_604` for them. `[model]`
+- The FPSCR's implemented-bit mask is per-core (`core_fpscr_implemented`):
+  VXSOFT, VXSQRT and NI exist on every core but the 601 and are now sticky,
+  FX-transitioning, VX-summarized bits there, with `fpscr.vxsoft`,
+  `fpscr.vxsqrt` and `fpscr.ni` joining those cores' element vocabulary
+  (FORMAT.md §3.3; `ni` is held, never randomized — the model carries it as
+  state without the non-IEEE mode's semantics). The report's item 3 fix
+  (narrowing VXSOFT/VXSQRT to match the model) is correct for the 601
+  ONLY — do not narrow them on the later cores. `[model]` `[format]`
+- The generator's window check inspects the effective address an
+  instruction COMPUTED, not just the accesses it performed, so a
+  reservation-less `stwcx.`, a cache-control no-op or an `eciwx`/`ecowx`
+  can no longer ship an out-of-window EA (FORMAT.md §7.2). All six shipped
+  smoke `stwcx.` vectors carried one — one inside the reserved
+  exception-vector page — which is how the reported `stwcx.` at
+  `0xFFFFFFFE` existed at all. A written DAR is window-checked too (the
+  shipped `lmw`/`ecowx` vectors asserted DARs like `0xFFFFFFD2`), and
+  `spec/validate.py` now rejects an out-of-window `final.dar`. `[generator]`
+- The undefined map's misaligned-`lwarx`/`stwcx.` entry is gated to the 601
+  and to EAs where no boundary rule fires: it had tested only a 4 KB page
+  crossing, with no look at MSR[DT] or 256 MB boundaries, so the reported
+  vector shipped asserting `cr0` where the outcome was an alignment
+  exception. On the later cores a misaligned EA faults — defined, never
+  marked. `[generator]`
+
 ### Added
 
 - Repository skeleton per the repository layout in README.md, with `powerpc-sail` wired as a git

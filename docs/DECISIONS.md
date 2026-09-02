@@ -270,17 +270,21 @@ Manual (big-endian) numbers in the last column for cross-reference:
 | `fr` | 18 | 1 | 13 |
 | `fi` | 17 | 1 | 14 |
 | `fprf` | 16..12 | 5 | 15–19 |
+| `vxsoft` | 10 | 1 | 21 |
+| `vxsqrt` | 9 | 1 | 22 |
 | `vxcvi` | 8 | 1 | 23 |
 | `ve` | 7 | 1 | 24 |
 | `oe` | 6 | 1 | 25 |
 | `ue` | 5 | 1 | 26 |
 | `ze` | 4 | 1 | 27 |
 | `xe` | 3 | 1 | 28 |
+| `ni` | 2 | 1 | 29 |
 | `rn` | 1..0 | 2 | 30–31 |
 
-`fpcc` is **not** a separate name: it is `fprf[3:0]` (manual 16–19). Bits 9,
-10, 2 are reserved on the 601 (VXSOFT/VXSQRT unimplemented, manual bit 29
-reserved) and are never listed.
+`fpcc` is **not** a separate name: it is `fprf[3:0]` (manual 16–19).
+`vxsoft`, `vxsqrt` and `ni` are per-core: unimplemented on the 601 (never
+listed in its vectors), implemented on every later core (MPCFPE32B Table 2-4;
+`core_fpscr_implemented` in the model). See FORMAT.md §3.3.
 
 ### 3.4 XER and MSR fields
 
