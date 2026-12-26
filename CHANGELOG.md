@@ -29,6 +29,17 @@ shipped data.
 
 ### Fixed
 
+- `mtmsr` and `rfi` that turn `MSR[FE0|FE1]` on while `FPSCR[FEX]` is already
+  set now take the floating-point enabled program exception, with SRR0 at the
+  instruction that would have executed next, SRR1[11] set, and SRR1[15] clear
+  on the 601 and set on the later cores (MPC601UM §5.4.7 and Figure 5-1;
+  MPCFPE32B §6.4.7, Table 6-16). The model never consulted the FPSCR here, so
+  the `mtmsr` vectors claimed no FPSCR dependency and a runner that
+  randomized FEX could not pass them on a correct emulator. They now list
+  every FPSCR field as read and pin it. Smoke tier regenerated at the new
+  model pin; only `mtmsr.json.gz` changes beyond provenance. The reporting
+  emulator was right. `[model]`
+
 Resolutions of the 2026-09-02 external report (large 601 tier replay), and
 what its investigation exposed. The smoke tier is regenerated at the new
 model pin; every entry below says which side was wrong.
